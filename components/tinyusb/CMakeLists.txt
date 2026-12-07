@@ -1,0 +1,1 @@
+idf_component_register(SRCS "src/tusb.c" "src/common/tusb_fifo.c" "src/device/usbd.c" "src/class/hid/hid_device.c" "src/portable/synopsys/dwc2/dcd_dwc2.c" "src/portable/synopsys/dwc2/dwc2_common.c" INCLUDE_DIRS "src" "../../firmware" REQUIRES esp_hw_support esp_mm esp_driver_gpio)

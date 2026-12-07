@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import ctypes,struct,subprocess,unittest
+from build_host import ROOT
+from config import BUILD
+class CcidTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        out=BUILD/'host/libccid.so';subprocess.run(['cc','-std=c11','-fsanitize=undefined','-DHOST_TEST','-shared','-fPIC','-Wl,-Bsymbolic','-I'+str(ROOT/'firmware'),*[str(ROOT/p) for p in ('firmware/codec.c','firmware/ccid.c','tests/ccid_model.c')],'-o',str(out)],check=True);cls.lib=ctypes.CDLL(str(out))
+    def packets(self):
+        result=[]
+        for i in range(self.lib.model_count()):
+            out=ctypes.create_string_buffer(2128);n=self.lib.model_packet(i,out);result.append(out.raw[:n])
+        return result
+    def send(self,command,data=b'',slot=0,seq=7,params=b'\0\0\0'):
+        packet=bytes([command])+struct.pack('<I',len(data))+bytes([slot,seq])+params+data
+        for at in range(0,len(packet),64):self.lib.ccid_receive(packet[at:at+64],len(packet[at:at+64]))
+        self.lib.ccid_poll();return self.packets()[-1]
+    def setUp(self):self.lib.ccid_reset();self.lib.model_clear()
+    def select(self):
+        self.assertEqual(self.send(0x62)[10:],bytes.fromhex('3b80800101'));self.assertEqual(self.send(0x6f,bytes.fromhex('00a4040008a0000006472f0001'))[10:],b'U2F_V2\x90\0');self.lib.model_clear()
+    def test_activation_selection_extended_and_chained_fido(self):
+        self.select();payload=bytes(range(256))*7
+        request=b'\x80\x10\0\0\0'+len(payload).to_bytes(2,'big')+payload+b'\0\0';self.assertEqual(self.send(0x6f,request)[10:],payload+b'\x90\0')
+        self.assertEqual(self.send(0x6f,b'\x90\x10\0\0\x02ab')[10:],b'\x90\0');self.assertEqual(self.send(0x6f,b'\x80\x10\0\0\x02cd')[10:],b'abcd\x90\0')
+    def test_short_le_and_get_response(self):
+        self.select();data=bytes(range(250));first=b'\x90\x10\0\0'+bytes([len(data)])+data;self.assertEqual(self.send(0x6f,first)[10:],b'\x90\0');rest=b'hello';reply=self.send(0x6f,b'\x80\x10\0\0'+bytes([len(rest)])+rest+b'\x20')[10:];self.assertEqual(reply[:-2],(data+rest)[:32]);self.assertEqual(reply[-2],0x61);result=reply[:-2]
+        while reply[-2]==0x61:reply=self.send(0x6f,b'\0\xc0\0\0\x20')[10:];result+=reply[:-2]
+        self.assertEqual(reply[-2:],b'\x90\0');self.assertEqual(result,data+rest);self.assertEqual(self.send(0x6f,b'\0\xc0\0\0\0')[10:],b'\x6a\x86')
+    def test_slot_and_apdu_errors_busy_and_unknown_command(self):
+        self.assertEqual(self.send(0x65,slot=1)[7:9],b'\x41\x05');self.assertEqual(self.send(0x77)[7:9],b'\x41\0');self.lib.model_busy(1);self.assertEqual(self.send(0x65)[7:9],b'\x41\xe0');self.lib.model_busy(0);self.select();self.assertEqual(self.send(0x6f,b'\x80\x10\0\0\x03x')[10:],b'\x67\0')
+    def test_time_extension_and_abort(self):
+        self.select();self.lib.model_abort(7);reply=self.send(0x6f,b'\x80\x10\0\0\x01\xfe');self.assertEqual(reply[7:9],b'\x40\xff');self.assertTrue(any(p[7]&0x80 for p in self.packets()))
+    def test_partial_timeout_oversize_and_parameter_validation(self):
+        self.lib.ccid_receive(b'\x6f\x10\0\0\0',5);self.lib.model_advance(1001);self.lib.ccid_poll();self.assertEqual(self.send(0x65)[7],1);self.send(0x62);self.assertEqual(self.send(0x61,bytes(7),params=b'\x01\0\0')[8],7);self.assertEqual(self.send(0x6c)[9],1)

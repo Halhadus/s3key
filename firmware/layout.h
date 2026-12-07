@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#pragma once
+#define FLASH_BYTES 0x400000u
+#define PARTITION_TABLE_BASE 0xf000u
+#define OTA_DATA_BASE 0x10000u
+#define APP_BASE 0x20000u
+#define APP_SIZE 0x140000u
+#define APP_SECOND_BASE 0x160000u
+#define STORE_BASE 0x2a0000u
+#define STORE_SECTORS 272u
+#define STORE_END 0x3c0000u
+#define STORE_SIZE 4096u
+#define BLOB_BANK_SIZE 32768u
+#define BLOB_BASE 0x3b0000u
+#define OBJECT_BASE 0x3c0000u
+#define OBJECT_SIZE 0x40000u
+_Static_assert(APP_BASE+APP_SIZE==APP_SECOND_BASE && APP_SECOND_BASE+APP_SIZE==STORE_BASE,"application layout");
+_Static_assert(STORE_BASE+STORE_SECTORS*STORE_SIZE==BLOB_BASE && BLOB_BASE+2*BLOB_BANK_SIZE==STORE_END,"FIDO layout");
+_Static_assert(STORE_END==OBJECT_BASE && OBJECT_BASE+OBJECT_SIZE==FLASH_BYTES,"object layout");

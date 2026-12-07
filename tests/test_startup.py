@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import ctypes,subprocess,unittest
+from build_host import ROOT
+from config import BUILD
+class StartupTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        output=BUILD/'host/libstartup.so';subprocess.run(['cc','-std=c11','-DHOST_TEST','-shared','-fPIC','-Wl,-Bsymbolic','-I'+str(ROOT/'tests/sdk'),'-I'+str(ROOT/'firmware'),str(ROOT/'firmware/main.c'),str(ROOT/'firmware/codec.c'),str(ROOT/'tests/startup_model.c'),'-o',str(output)],check=True);cls.lib=ctypes.CDLL(str(output))
+    def test_candidate_confirms_after_usb_initialization_and_service(self):
+        self.assertEqual(self.lib.model_start(0,1),0);self.assertEqual(self.lib.startup_count(0),1);self.assertGreater(self.lib.startup_count(1),2000);self.assertEqual(self.lib.startup_count(2),1);self.assertEqual(self.lib.startup_count(3),0)
+    def test_platform_crypto_usb_and_storage_failure_reject_candidate(self):
+        for phase in (1,2,3,7):
+            with self.subTest(phase=phase):self.lib.model_start(phase,1);self.assertEqual(self.lib.startup_count(2),0);self.assertEqual(self.lib.startup_count(3),1)
+    def test_missing_usb_mount_rejects_candidate(self):
+        self.lib.model_start(4,1);self.assertEqual(self.lib.startup_count(2),0);self.assertEqual(self.lib.startup_count(3),1)
+    def test_confirmation_failure_enters_recovery(self):
+        self.assertEqual(self.lib.model_start(5,1),7);self.assertEqual(self.lib.startup_count(2),1)
+    def test_existing_valid_image_is_not_reconfirmed(self):
+        self.assertEqual(self.lib.model_start(0,0),0);self.assertEqual(self.lib.startup_count(2),0)

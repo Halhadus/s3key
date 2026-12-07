@@ -1,0 +1,105 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import hashlib,subprocess,tempfile,unittest,zlib
+from pathlib import Path
+from unittest.mock import patch
+from config import WORKSPACE
+import provision,recovery
+
+class RecoveryTests(unittest.TestCase):
+    def temporary(self):return tempfile.TemporaryDirectory(dir=WORKSPACE/'env/tmp')
+    def header(self):
+        data=bytearray(8192);data[0]=0xe9;data[1]=3;data[2]=2;data[3]=0x2f;data[12]=9;data[32]=0x50;return data
+    def config(self,path):
+        path.parent.mkdir(parents=True,exist_ok=True);path.write_text(''.join('CONFIG_'+name+'=y\n' for name in ('SECURE_BOOT_V2_ENABLED','SECURE_FLASH_ENC_ENABLED','SECURE_FLASH_ENCRYPTION_AES256','SECURE_FLASH_ENCRYPTION_MODE_RELEASE','SECURE_ENABLE_SECURE_ROM_DL_MODE'))+'CONFIG_PARTITION_TABLE_OFFSET=0xf000\n')
+    def test_preparation_is_offline_and_preserves_existing_device_secrets(self):
+        with self.temporary() as directory,patch.object(provision,'WORKSPACE',Path(directory)),patch.object(provision,'workspace_init'),patch.object(provision.subprocess,'run') as run:
+            with patch('sys.argv',['provision.py','prepare','--device-id','unit-01']):provision.main()
+            folder=Path(directory)/'keys/devices/unit-01';before={p.name:p.read_bytes() for p in folder.iterdir()}
+            with patch('sys.argv',['provision.py','prepare','--device-id','unit-01']):provision.main()
+            self.assertEqual(before,{p.name:p.read_bytes() for p in folder.iterdir()});self.assertEqual(len(before['flash-xts.bin']),64);self.assertEqual(folder.stat().st_mode&0o777,0o700);run.assert_not_called()
+    def test_device_identifier_cannot_escape_key_directory(self):
+        for value in ('../device','a/b','',None,'a'*65):
+            with self.subTest(value=value),self.assertRaises(ValueError):provision.device_folder(value)
+    def test_key_burn_uses_explicit_blocks_and_original_xts_half_order(self):
+        with self.temporary() as directory:
+            folder=Path(directory);key=folder/'flash-xts.bin';key.write_bytes(bytes(range(64)));key.chmod(0o600);temporary=folder/'parts';temporary.mkdir()
+            args=provision.flash_key_args(folder,temporary);self.assertEqual(args[::3],['BLOCK_KEY2','BLOCK_KEY3']);self.assertEqual(args[2::3],['XTS_AES_256_KEY_1','XTS_AES_256_KEY_2'])
+            for i,path in enumerate(args[1::3]):self.assertEqual(Path(path).read_bytes(),bytes(range(32*i,32*(i+1))));self.assertEqual(Path(path).stat().st_mode&0o777,0o600)
+    def test_missing_malformed_or_public_secret_cannot_be_replaced(self):
+        with self.temporary() as directory:
+            key=Path(directory)/'key.bin'
+            with self.assertRaises(FileNotFoundError):provision.secret(key,64)
+            key.write_bytes(b'bad');key.chmod(0o600)
+            with self.assertRaises(ValueError):provision.secret(key,64,True)
+            self.assertEqual(key.read_bytes(),b'bad');key.write_bytes(bytes(64));key.chmod(0o644)
+            with self.assertRaises(ValueError):provision.secret(key,64)
+            key.chmod(0o600);key.rename(key.with_name('flash-xts.bin'))
+            with self.assertRaises(ValueError):provision.flash_key_args(Path(directory),directory)
+    def test_signed_image_bounds_chip_flash_mode_and_descriptor(self):
+        good=self.header();recovery.validate_bootloader(good)
+        variants=[good[:-1],good+bytes(0x10000),good[:4096]]
+        for offset,value in [(0,0),(1,0),(2,0),(3,0x3f),(12,0),(32,0x32)]:
+            bad=bytearray(good);bad[offset]=value;variants.append(bad)
+        for value in variants:
+            with self.subTest(size=len(value)),self.assertRaises(ValueError):recovery.validate_bootloader(value)
+    def test_permanently_disabled_uart_or_wrong_layout_rejects_recovery(self):
+        with self.temporary() as directory:
+            path=Path(directory)/'sdkconfig';self.config(path);good=path.read_text();recovery.security_config(path)
+            for text in (good+'CONFIG_SECURE_DISABLE_ROM_DL_MODE=y\n',good.replace('0xf000','0x8000'),good.replace('CONFIG_SECURE_ENABLE_SECURE_ROM_DL_MODE=y','CONFIG_SECURE_ENABLE_SECURE_ROM_DL_MODE=n')):
+                path.write_text(text)
+                with self.assertRaises(ValueError):recovery.security_config(path)
+    def test_uart_commands_write_ciphertext_only_without_stub_or_header_patch(self):
+        status,write=recovery.uart_commands('/sdk/esptool.py','/dev/ttyUSB0',Path('/workspace/cipher.xts.bin'));self.assertEqual(status[-1],'get_security_info');self.assertEqual(write[-2:],['0x0','/workspace/cipher.xts.bin'])
+        for command in (status,write):self.assertIn('--no-stub',command);self.assertIn('no_reset',command);self.assertNotIn('--encrypt',command);self.assertNotIn('--erase-all',command)
+        for name in ('--flash_mode','--flash_freq','--flash_size'):self.assertEqual(write[write.index(name)+1],'keep')
+    def fixture(self,directory):
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        base=Path(directory);build=base/'build';self.config(build/'firmware/sdkconfig');folder=base/'keys/devices/unit-01';folder.mkdir(parents=True);(folder/'flash-xts.bin').write_bytes(bytes(range(64)));(folder/'flash-xts.bin').chmod(0o600);key=base/'keys/boot.pem';signing=rsa.generate_private_key(public_exponent=65537,key_size=3072);key.write_bytes(signing.private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.PKCS8,serialization.NoEncryption()));key.chmod(0o600);image=base/'boot.bin';image.write_bytes(self.signed(signing));(base/'env/tmp').mkdir(parents=True);return base,build,image,key
+    def signed(self,key,data=None):
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import padding,utils
+        data=self.header() if data is None else data;digest=hashlib.sha256(data[:-4096]).digest();numbers=key.public_key().public_numbers();block=bytearray(1216);block[:4]=b'\xe7\x02\0\0';block[4:36]=digest;block[36:420]=numbers.n.to_bytes(384,'little');block[420:424]=numbers.e.to_bytes(4,'little');block[424:808]=pow(2,6144,numbers.n).to_bytes(384,'little');block[808:812]=((-pow(numbers.n,-1,1<<32))&0xffffffff).to_bytes(4,'little');block[812:1196]=key.sign(digest,padding.PSS(mgf=padding.MGF1(hashes.SHA256()),salt_length=32),utils.Prehashed(hashes.SHA256()))[::-1];block[1196:1200]=zlib.crc32(block[:1196]).to_bytes(4,'little');data[-4096:-4096+1216]=block;return data
+    def test_signature_binds_embedded_public_key_and_rom_coefficients(self):
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        key=rsa.generate_private_key(public_exponent=65537,key_size=3072);good=self.signed(key);self.assertEqual(len(recovery.verify_rsa_signature(good,key)),64)
+        for offset in (36,420,424,808):
+            bad=bytearray(good);bad[-4096+offset]^=1;bad[-4096+1196:-4096+1200]=zlib.crc32(bad[-4096:-4096+1196]).to_bytes(4,'little')
+            with self.subTest(offset=offset),self.assertRaises(ValueError):recovery.verify_rsa_signature(bad,key)
+    def test_signed_image_digest_signature_and_crc_tampering(self):
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        key=rsa.generate_private_key(public_exponent=65537,key_size=3072);good=self.signed(key)
+        for offset in (100,-4096+4,-4096+812,-4096+1196):
+            bad=bytearray(good);bad[offset]^=1
+            if offset==-4096+812:bad[-4096+1196:-4096+1200]=zlib.crc32(bad[-4096:-4096+1196]).to_bytes(4,'little')
+            with self.subTest(offset=offset),self.assertRaises(ValueError):recovery.verify_rsa_signature(bad,key)
+    def test_signature_failure_never_publishes_ciphertext(self):
+        with self.temporary() as directory:
+            base,build,image,key=self.fixture(directory)
+            with patch.object(recovery,'WORKSPACE',base),patch.object(provision,'WORKSPACE',base),patch.object(recovery,'BUILD',build),patch.object(recovery,'workspace_init'),patch.object(recovery,'sdk_tool',return_value='/sdk/espsecure.py'),patch.object(recovery.subprocess,'run',side_effect=subprocess.CalledProcessError(1,['verify_signature'])):
+                with self.assertRaises(subprocess.CalledProcessError):recovery.prepare('unit-01',image,key)
+            self.assertFalse((base/'packages').exists())
+    def application(self):
+        data=self.header();data[32:36]=bytes.fromhex('3254cdab');data[36:40]=bytes(4);data[48:80]=b'0.1.1'.ljust(32,b'\0');data[80:112]=b's3key'.ljust(32,b'\0');return data
+    def test_application_header_rejects_wrong_project_version_security_and_size(self):
+        good=self.application();recovery.validate_application(good)
+        for offset,value in ((0,0),(2,0),(12,0),(32,0),(36,1),(48,255),(80,ord('X'))):
+            bad=bytearray(good);bad[offset]=value
+            with self.subTest(offset=offset),self.assertRaises(ValueError):recovery.validate_application(bad)
+        for start in (48,80):
+            bad=bytearray(good);bad[start:start+32]=b'X'*32
+            with self.assertRaises(ValueError):recovery.validate_application(bad)
+        with self.assertRaises(ValueError):recovery.validate_application(good+bytes(0x140000))
+    def test_application_uart_writes_slots_before_resetting_ota_selection(self):
+        commands=recovery.uart_commands('/sdk/esptool.py','/dev/ttyACM0',[[(0x20000,Path('slot0.xts')),(0x160000,Path('slot1.xts'))],[(0x10000,Path('otadata.xts'))]])
+        self.assertEqual(len(commands),3);self.assertEqual(commands[1][-4:],['0x20000','slot0.xts','0x160000','slot1.xts']);self.assertEqual(commands[2][-2:],['0x10000','otadata.xts'])
+        for command in commands:self.assertIn('--no-stub',command);self.assertNotIn('--encrypt',command)
+    def test_application_preparation_binds_each_ciphertext_to_its_address(self):
+        from cryptography.hazmat.primitives import serialization
+        with self.temporary() as directory:
+            base,build,image,key=self.fixture(directory);signer=serialization.load_pem_private_key(key.read_bytes(),None);image.write_bytes(self.signed(signer,self.application()));calls=[]
+            def encrypt(data,xts,address,key=None):calls.append((data,address));return bytes([address//0x10000])*len(data)
+            with patch.object(recovery,'WORKSPACE',base),patch.object(provision,'WORKSPACE',base),patch.object(recovery,'BUILD',build),patch.object(recovery,'workspace_init'),patch.object(recovery,'sdk_tool',return_value='/sdk/espsecure.py'),patch.object(recovery,'encrypt_copy',side_effect=encrypt):images=recovery.prepare_application('unit-01',image,key)
+            self.assertEqual([address for _,address in calls],[0x20000,0x160000,0x10000]);self.assertEqual(calls[-1][0],b'\xff'*8192)
+            for group in images:
+                for address,path in group:self.assertEqual(path.read_bytes(),bytes([address//0x10000])*(8192 if address==0x10000 else len(image.read_bytes())));self.assertEqual(path.stat().st_mode&0o777,0o600)

@@ -1,0 +1,86 @@
+# Architecture
+
+## Components
+
+The firmware is a C application using ESP-IDF startup, FreeRTOS and hardware drivers. The protocol core is separate from its platform adapters.
+
+| Component | Responsibility |
+| --- | --- |
+| `codec.c` | Bounded CBOR/TLV encoding and decoding |
+| `ctap.c`, management/archive handlers | CTAP commands, token policy, extensions and archive transactions |
+| `credentials.c`, `storage.c` | Authenticated handles, resident records, counters, journal and Large Blobs |
+| `u2f.c` | U2F APDUs and local registration attestation |
+| `transport.c` | CTAPHID framing, channels, cancellation and shared request ownership |
+| `ccid.c`, `ccid_usb.c` | CCID frames, card/APDU state and TinyUSB class integration |
+| `smartcard.c`, `openpgp.c`, `piv.c`, `oath.c` | ISO APDU dispatch and application authorization |
+| `objects.c`, `card_keys.c` | Authenticated object journal and application key operations |
+| `usb_esp.c`, `board.c` | USB descriptors/OTG and GPIO/RMT status output |
+| `crypto_esp.c`, `crypto_service.c`, `hardware_crypto.c` | Randomness, crypto APIs and hardware adapters |
+| `ed25519.c`, `monocypher_sha512.c`, `arkg.c` | Ed25519, SHA-512 adapter and ARKG |
+| `sealing.c` | KEY0-derived authenticated storage-master sealing |
+| `platform_esp.c`, `main.c`, `selftest.c` | Platform checks, protected storage access, presence and startup |
+| `update_esp.c` | Owner-authorized application OTA |
+| `bootloader_components/s3key_guard` | Protected-root check and USB ROM download lockdown before the SDK security transition |
+
+Build requirements are described in [security](../SECURITY.md); host platform models are described in [testing](testing.md).
+
+## Flash layout
+
+| Region | Offset | Size |
+| --- | --- | --- |
+| Signed bootloader reservation | 0x000000 | 60 KiB |
+| Partition table | 0x00f000 | 4 KiB |
+| OTA selection data | 0x010000 | 8 KiB |
+| Alignment reserve | 0x012000 | 56 KiB |
+| OTA application 0 | 0x020000 | 1280 KiB |
+| OTA application 1 | 0x160000 | 1280 KiB |
+| Credential journal | 0x2a0000 | 1088 KiB |
+| Large Blob bank 0 | 0x3b0000 | 32 KiB |
+| Large Blob bank 1 | 0x3b8000 | 32 KiB |
+| Application objects | 0x3c0000 | 256 KiB |
+
+Layout 1 is defined by `firmware/layout.h` and `partitions.csv`. Build verification checks source constants and the compiled table. The encrypted `credentials` partition contains the journal and both Blob banks. The encrypted `objects` partition stores OpenPGP/PIV/OATH keys, certificates, PIN verifiers and counters; FIDO operations and reset cannot write it. Application OTA preserves both data partitions.
+
+Protocol secrets, task buffers and Mbed TLS allocations use internal memory. Flash/PSRAM encryption is enabled.
+
+## Request processing
+
+TinyUSB callbacks assemble messages or record cancellation/reset events. The main task dispatches protocol handlers outside those callbacks. Cooperative polls service USB during presence waits, storage operations and crypto work. HID KEEPALIVE distinguishes PROCESSING from UPNEEDED; CCID uses time-extension responses.
+
+Only one request owns the authenticator at a time. Partial/executing HID input blocks CCID dispatch, and CCID execution makes other HID requests busy. A transport switch selects a distinct CTAP channel, ending unrelated continuation state. Disconnect/suspend resets sessions and cancels authorization before an operation's commit boundary.
+
+PIN tokens carry permissions, lifetime and optional RP binding. Management/assertion continuations expire and are invalidated by incompatible requests. A disconnect after publication can leave a committed operation without a host acknowledgment.
+
+The main loop services transport, update deadlines, button state and LED output. Watchdog, stack protection and memory protection are enabled through SDK configuration. The radio stacks, network services and unrelated USB classes are excluded.
+
+## Credential representation
+
+Native handles are 64-byte AES-256-CCM envelopes. Their authenticated header identifies credential policy/algorithm; the RP hash is authenticated data. The payload contains a 32-byte private value: a P-256 scalar, Ed25519 seed or ES384 derivation seed. ES384 expands its seed into a P-384 scalar as defined in [crypto](crypto.md). Forged flags or an unrelated RP fail handle authentication.
+
+Resident records retain RP/user metadata, blobs, extension secrets and policy. Imported resident credentials retain external IDs of up to 1023 bytes. RP metadata is shared, and 16-bit indices represent all 1024 credential/RP slots. Capacity depends on metadata and ID lengths.
+
+Device-bound credentials use persistent counter leases. Leases avoid a Flash commit for every signature; reboot may skip unused values. Backup-eligible credentials use zero counters and carry their backup flags. Archive eligibility is set at credential creation and does not retroactively export device-bound keys.
+
+## Journal and atomic publication
+
+Each journal record has a 16-byte metadata header, a separate 16-byte publication marker and a payload padded to 16-byte Flash units. The marker must match the metadata header's complement. Payload and metadata are written before publication, so readers ignore incomplete writes. Record keys encode kind and index; the credential/RP index representation spans the complete slot range.
+
+Sector initialization writes its checksum block before its publication header. Garbage collection publishes a replacement before erasing the source. The Flash adapter checks raw erased units before encrypted writes and never overwrites a programmed 16-byte unit. Raw-erased ranges are treated as erased rather than as decrypted garbage.
+
+Large Blob input is staged, checked for continuity/integrity and written to the inactive bank. A journal publication selects the complete new array. An incomplete transfer leaves the published bank available. Archive import uses a transaction boundary so unpublished imported credentials are discarded on abort or reboot. [Archive format](archive-format.md) specifies the wire representation.
+
+## Startup and trust
+
+Startup checks platform/security prerequisites, initializes entropy/DRBG and runs crypto self-tests before loading credential state. The application marks an OTA image valid only after successful initialization, at least two seconds of USB service and a mounted USB transport. A pending candidate that fails initialization or remains unmounted for 30 seconds is rejected through SDK rollback. Recovery status blocks normal FIDO operation when required state is unavailable.
+
+The storage master is sealed using a key derived by KEY0 upstream HMAC. DS uses KEY1's downstream purpose and separately encrypted RSA parameters. These authorities are distinct from the ES256 update-owner key and RSA Secure Boot signer. [Security](../SECURITY.md) defines their allocation and failure boundaries.
+
+Crypto services validate keys/points and verify generated signatures. Owned secret buffers are wiped. Request completion clears accelerator operand/key state under SDK locks and scrubs unused task-stack space with a guard below the current stack pointer.
+
+## Application objects
+
+The 256 KiB object partition uses two 128 KiB banks. Bank headers seal the application master under a KEY0-derived wrapping key, independently of FIDO storage. Records use AES-256-CCM with object ID, length and nonce authenticated; headers and publication markers use aligned encrypted Flash writes. PIN verifiers, HOTP counters, private keys and certificates share this journal. Namespace IDs isolate OpenPGP, PIV and OATH.
+
+An update appends a new authenticated record and publishes it last. Compaction copies live records into the other bank and publishes its header only when copying is complete. Multi-object changes, application reset and key moves use this bank switch atomically. A failed write invalidates the in-memory index until reload. Corrupt authenticated records fail closed. Live state is limited by one bank and 192 indexed objects; individual values are at most 8192 bytes.
+
+FIDO reset leaves application objects intact. Each application reset clears only its namespace. Signing trust, device roots and partition layout are preserved by every application reset.

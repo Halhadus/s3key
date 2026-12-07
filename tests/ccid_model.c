@@ -1,0 +1,26 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#include "key.h"
+#include "ccid.h"
+static uint32_t now;
+static unsigned count,busy,cancelled,inject;
+static uint8_t packets[64][MAX_MSG+80];
+static unsigned lengths[64];
+int usb_configured=1,crypto_fault;
+uint32_t ticks(void) { return now; }
+void model_advance(unsigned n) { now+=n; }
+void model_busy(unsigned n) { busy=n; }
+void model_abort(unsigned seq) { inject=seq+1; }
+unsigned model_count(void) { return count; }
+unsigned model_packet(unsigned i,uint8_t *out) { if(i>=count) return 0;memcpy(out,packets[i],lengths[i]);return lengths[i]; }
+void model_clear(void) { count=busy=cancelled=inject=0; }
+void platform_poll(void) { now++;if(inject) { ccid_abort(0,inject-1);inject=0; }ccid_keepalive(); }
+int ccid_send(const uint8_t *p,unsigned n) { if(count>=64) return 0;memcpy(packets[count],p,n);lengths[count++]=n;return 1; }
+int transport_external_begin(void) { cancelled=0;return !busy; }
+void transport_external_end(void) {}
+void transport_external_cancel(void) { cancelled=1; }
+void session_reset(void) {}
+unsigned u2f_request(const uint8_t *p,unsigned n,uint8_t *out) { (void)p;(void)n;out[0]=0x90;out[1]=0;return 2; }
+unsigned ctap_request(const uint8_t *p,unsigned n,uint8_t *out) { if(p[0]==0xfe) { for(unsigned i=0;i<200;i++) platform_poll();out[0]=cancelled?0x2d:0;return 1; }if(n>MAX_MSG) return 0;memcpy(out,p,n);return n; }
+
+void smartcard_reset(void) {}
+unsigned smartcard_request(const uint8_t *in,unsigned n,uint8_t *out) { (void)in;(void)n;out[0]=0x6a;out[1]=0x82;return 2; }

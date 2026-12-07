@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+workspace_dir=${S3KEY_WORKSPACE:-$repo_dir/workspace}
+export PYTHONPYCACHEPREFIX="$workspace_dir/env/pycache"
+export TMPDIR="$workspace_dir/env/tmp"
+export TMP="$TMPDIR"
+export TEMP="$TMPDIR"
+case "${1:-}" in
+    openpgp|piv|oath) exec "$workspace_dir/env/python/bin/python" "$repo_dir/tools/card.py" "$@" ;;
+esac
+if [ "${1:-}" = archive ]; then
+    shift
+    exec "$workspace_dir/env/python/bin/python" "$repo_dir/tools/archive.py" "$@"
+fi
+exec "$workspace_dir/env/python/bin/python" "$repo_dir/tools/device.py" "$@"

@@ -1,0 +1,15 @@
+name: Firmware build
+on: [workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libgcrypt20 libglib2.0-0 libpixman-1-0 libsdl2-2.0-0 libslirp0
+      - run: python3 tools/setup_workspace.py
+      - run: workspace/env/python/bin/python tools/keys.py
+      - run: workspace/env/python/bin/python tools/build.py
+      - run: workspace/env/python/bin/python tools/emulate.py setup
+      - run: workspace/env/python/bin/python tools/emulate.py test

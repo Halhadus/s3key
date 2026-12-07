@@ -1,0 +1,17 @@
+menu "S3Key"
+config S3KEY_PRESENCE_GPIO
+    int "User presence button GPIO (active low)"
+    range 0 48
+    default 0
+config S3KEY_SECOND_BUTTON_GPIO
+    int "Second recovery button GPIO (-1 disables chord)"
+    range -1 48
+    default -1
+config S3KEY_RGB_GPIO
+    int "WS2812 GPIO (-1 disables LED)"
+    range -1 48
+    default 21
+config S3KEY_RGB_GRB
+    bool "WS2812 uses GRB ordering"
+    default n
+endmenu

@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import ctypes,struct,subprocess,unittest
+from build_host import ROOT
+from config import BUILD
+class TransportTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        out=BUILD/'host/libtransport.so';subprocess.run(['cc','-std=c11','-DHOST_TEST','-shared','-fPIC','-Wl,-Bsymbolic','-I'+str(ROOT/'firmware'),str(ROOT/'firmware/codec.c'),str(ROOT/'firmware/transport.c'),str(ROOT/'tests/transport_model.c'),'-o',str(out)],check=True);cls.lib=ctypes.CDLL(str(out))
+    def frames(self,cid,cmd,data=b''):
+        result=[struct.pack('>IBH',cid,cmd,len(data))+data[:57]];data=data[57:];seq=0
+        while data:result.append(struct.pack('>IB',cid,seq)+data[:59]);data=data[59:];seq+=1
+        return [p.ljust(64,b'\0') for p in result]
+    def send(self,cid,cmd,data=b''):
+        for packet in self.frames(cid,cmd,data):self.lib.hid_receive(packet)
+        self.lib.hid_poll()
+    def packets(self):
+        result=[]
+        for i in range(self.lib.model_count()):b=ctypes.create_string_buffer(64);self.lib.model_packet(i,b);result.append(b.raw)
+        return result
+    def setUp(self):
+        self.lib.hid_reset();self.lib.model_clear();self.send(0xffffffff,0x86,b'12345678');reply=self.packets()[0];self.cid=int.from_bytes(reply[15:19],'big');self.assertEqual(reply[7:15],b'12345678');self.lib.model_clear()
+    def test_fragmented_ping_maximum_and_cbor(self):
+        data=bytes(range(256))*8;self.send(self.cid,0x81,data);packets=self.packets();actual=packets[0][7:]+b''.join(p[5:] for p in packets[1:]);self.assertEqual(actual[:len(data)],data);self.assertEqual(packets[0][4:7],b'\x81\x08\x00')
+        self.lib.model_clear();self.send(self.cid,0x90,b'\x04');self.assertEqual(self.packets()[0][7:9],b'\0\x04')
+    def test_sequence_error_and_receive_timeout(self):
+        frames=self.frames(self.cid,0x81,bytes(100));self.lib.hid_receive(frames[0]);bad=bytearray(frames[1]);bad[4]=1;self.lib.hid_receive(bytes(bad));self.assertEqual(self.packets()[-1][4],0xbf);self.assertEqual(self.packets()[-1][7],4)
+        self.lib.model_clear();self.lib.hid_receive(frames[0]);self.lib.model_advance(751);self.lib.hid_poll();self.assertEqual(self.packets()[-1][7],5)
+    def test_cancel_and_keepalive_during_execution(self):
+        self.lib.model_cancel(self.cid);self.send(self.cid,0x90,b'\xfe');self.assertEqual(self.packets()[-1][7],0x2d)
+        self.lib.model_clear();self.send(self.cid,0x90,b'\xfe');self.assertTrue(any(p[4]==0xbb and p[7]==1 for p in self.packets()))
+    def test_unknown_channel_and_channel_busy(self):
+        self.send(0,0x81,b'x');self.assertEqual(self.packets()[-1][7],0x0b);self.lib.model_clear();first=self.frames(self.cid,0x81,bytes(100))[0];self.lib.hid_receive(first);self.send(0xffffffff,0x86,b'abcdefgh');self.assertEqual(self.packets()[-1][7],6)
+
+    def test_wink_and_cross_transport_serialization(self):
+        before=self.lib.model_winks();self.send(self.cid,0x88);self.assertEqual(self.lib.model_winks(),before+1);self.assertEqual(self.packets()[-1][4:7],b'\x88\0\0');self.lib.model_clear();self.assertEqual(self.lib.transport_external_begin(),1);self.send(self.cid,0x81,b'busy');self.assertEqual(self.packets()[-1][7],6);self.lib.transport_external_cancel();self.assertEqual(self.lib.operation_cancelled(),1);self.lib.transport_external_end();self.assertEqual(self.lib.usb_is_executing(),0);self.lib.model_clear();self.lib.hid_receive(self.frames(self.cid,0x81,bytes(100))[0]);self.assertEqual(self.lib.transport_external_begin(),0)
