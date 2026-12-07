@@ -17,6 +17,7 @@ int object_flash_erase(unsigned offset);
 int application_secret_seal(int encrypt,const uint8_t nonce[16],const uint8_t input[32],uint8_t output[32],uint8_t tag[16]);
 int objects_init(void);
 int objects_ready(void);
+int objects_probe(void);
 void objects_unload(void);
 int object_get(uint32_t id,void *out,unsigned capacity,unsigned *size);
 typedef struct { uint32_t id;const void *value;unsigned size; } ObjectChange;

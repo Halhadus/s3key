@@ -9,14 +9,11 @@ Espressif QEMU runs the signed ESP32-S3 firmware from a persistent Flash image. 
 | Chip configuration | ESP32-S3FH4R2 |
 | CPU/machine | Dual-core Xtensa LX7, `esp32s3` |
 | Flash | 4 MiB, project partition table, DIO |
-| PSRAM | 2 MiB Quad SPI; QEMU `-m 2M` |
+| PSRAM size | 2 MiB, QEMU `-m 2M` |
 | Virtual time | Instruction-counted, `-icount shift=2,sleep=off`; not cycle accurate |
-| Inputs/output | GPIO0 presence, GPIO21 WS2812, native USB GPIO19/20 |
 | Emulator | Espressif `esp_develop_9.2.2_20260417` |
 | Debugger | Espressif Xtensa GDB `17.1_20260402`, ESP32-S3 wrapper |
 | ROM | QEMU's bundled ESP32-S3 rev0 ROM binary; official `20260528` ROM ELF supplies symbols |
-
-Results include the SDK revision, register initialization and hashes of the emulator, ROM files and signed images.
 
 Machine initialization sets `SPI1_MISC` (`0x60002034`) to its documented reset value `0x2` using QEMU's generic loader. This keeps PSRAM CS1 inactive during Flash transactions until firmware selects it. The pinned QEMU SPI1 model omits that reset value.
 
@@ -49,7 +46,7 @@ workspace/env/python/bin/python tools/emulate.py test
 
 `IDF_PATH`, `IDF_TOOLS_PATH` and `IDF_PYTHON_ENV_PATH` select an existing SDK environment.
 
-The manually dispatched firmware CI workflow builds the image and runs the emulator suite.
+The [firmware CI workflow](../.github/workflows/firmware.yml) runs emulation on manual dispatch.
 
 The seven-curve crypto test has a ten-minute debugger timeout. UART recovery cases use host-paced time without `-icount`, a local TCP serial bridge and real ROM/esptool commands. Each write has a three-minute deadline.
 
@@ -65,7 +62,7 @@ Fixtures are identified by the built image/ELF fingerprint under `workspace/stat
 
 ## Test coverage
 
-| Test | Executed path |
+| Case | Checked behavior |
 | --- | --- |
 | Missing roots | Bootloader guard stops before the security transition |
 | First secured boot | SDK enables Secure Boot/Flash Encryption and programs two digest slots in the emulated eFuse peripheral |

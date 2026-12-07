@@ -50,6 +50,8 @@ RAM void stack_clear_unused(void);
 void stack_clear_range(void *base,uintptr_t stack_pointer);
 unsigned signature_der(const uint8_t raw[64], uint8_t out[72]);
 int storage_load(void);
+int storage_probe(void);
+int storage_auth_key(uint8_t output[32]);
 int storage_commit(void);
 int credential_counter(uint32_t *counter);
 int storage_reset(void);

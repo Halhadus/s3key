@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "smartcard.h"
+#include "crypto_service.h"
 static unsigned selected,chain_size,chain_ins,chain_p1,chain_p2,chain_cla;
 static uint8_t chain[CARD_MAX];
 unsigned card_status(uint8_t *out,unsigned sw) { out[0]=sw>>8;out[1]=sw;return 2; }
@@ -7,8 +8,9 @@ int card_parse(const uint8_t *in,unsigned n,CardCommand *c) { if(n<4 || n>CARD_M
 int card_tlv_next(const uint8_t **p,unsigned *n,unsigned *tag,const uint8_t **value,unsigned *size) { if(!*n) return 0;const uint8_t *q=*p;unsigned left=*n,t=*q++;left--;if((t&31)==31) { unsigned j=0,b;do { if(!left || j++==2) return 0;b=*q++;left--;t=(t<<8)|b; }while(b&128); }if(!left) return 0;unsigned z=*q++;left--;if(z&128) { unsigned k=z&127;if(!k || k>2 || k>left) return 0;z=0;while(k--) { z=(z<<8)|*q++;left--; } }if(z>left) return 0;*tag=t;*value=q;*size=z;*p=q+z;*n=left-z;return 1; }
 int card_find(const void *input,unsigned n,unsigned tag,const uint8_t **value,unsigned *size) { const uint8_t *p=input;unsigned t,z;const uint8_t *v;int found=0;while(n) { if(!card_tlv_next(&p,&n,&t,&v,&z)) return 0;if(t==tag) { if(found) return 0;*value=v;*size=z;found=1; } }return found; }
 unsigned card_tlv(uint8_t *out,unsigned tag,const void *value,unsigned n) { unsigned h=0;if(tag>65535) out[h++]=tag>>16;if(tag>255) out[h++]=tag>>8;out[h++]=tag;if(n<128) out[h++]=n;else { out[h++]=n<256?0x81:0x82;if(n>=256) out[h++]=n>>8;out[h++]=n; }if(n) memmove(out+h,value,n);return h+n; }
-int card_pin_set(CardPin *pin,const uint8_t *value,unsigned n,unsigned minimum,unsigned limit) { if(n<minimum || n>127 || !limit || limit>255) return 0;uint8_t data[143];memset(pin,0,sizeof(*pin));if(!random_bytes(pin->salt,16)) return 0;memcpy(data,pin->salt,16);memcpy(data+16,value,n);hash256(data,n+16,pin->hash);wipe(data,sizeof(data));pin->length=n;pin->retries=pin->limit=limit;return !crypto_fault; }
-int card_pin_match(const CardPin *pin,const uint8_t *value,unsigned n) { if(n>127) return 0;uint8_t data[143],digest[32];memcpy(data,pin->salt,16);memcpy(data+16,value,n);hash256(data,n+16,digest);int ok=!crypto_fault && n==pin->length && equal(digest,pin->hash,32);wipe(data,sizeof(data));wipe(digest,32);return ok; }
+#define PIN_KDF_ROUNDS 100000u
+int card_pin_set(CardPin *pin,const uint8_t *value,unsigned n,unsigned minimum,unsigned limit) { if(n<minimum || n>127 || !limit || limit>255) return 0;memset(pin,0,sizeof(*pin));if(!random_bytes(pin->salt,16) || !s3_pbkdf2(MBEDTLS_MD_SHA256,value,n,pin->salt,16,PIN_KDF_ROUNDS,pin->hash,32)) return 0;pin->length=n;pin->retries=pin->limit=limit;return !crypto_fault; }
+int card_pin_match(const CardPin *pin,const uint8_t *value,unsigned n) { if(n>127 || pin->reserved) return 0;uint8_t digest[32];int ok=s3_pbkdf2(MBEDTLS_MD_SHA256,value,n,pin->salt,16,PIN_KDF_ROUNDS,digest,32);ok=ok && n==pin->length && equal(digest,pin->hash,32);wipe(digest,32);return ok; }
 int card_pin_verify(uint32_t id,CardPin *pin,const uint8_t *value,unsigned n) { if(!pin->retries) return 0x6983;pin->retries--;if(!object_put(id,pin,sizeof(*pin))) return 0x6581;if(!card_pin_match(pin,value,n)) return 0x63c0|(pin->retries<16?pin->retries:15);pin->retries=pin->limit;return object_put(id,pin,sizeof(*pin))?0x9000:0x6581; }
 void smartcard_reset(void) { selected=chain_size=0;wipe(chain,sizeof(chain));openpgp_reset();piv_reset();oath_reset(); }
 unsigned smartcard_request(const uint8_t *in,unsigned n,uint8_t *out) { CardCommand c;if(!card_parse(in,n,&c)) { chain_size=0;wipe(chain,sizeof(chain));return card_status(out,0x6700); }if(!application_ready || recovery_mode || crypto_fault || !storage_ok) return card_status(out,0x6985);if(selected && !objects_ready()) smartcard_reset();if(!objects_init()) { smartcard_reset();return card_status(out,0x6581); }

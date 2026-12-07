@@ -7,6 +7,7 @@ export TMPDIR="$workspace_dir/env/tmp"
 export TMP="$TMPDIR"
 export TEMP="$TMPDIR"
 case "${1:-}" in
+    gui) shift;exec "$workspace_dir/env/python/bin/python" "$repo_dir/tools/gui.py" "$@" ;;
     openpgp|piv|oath) exec "$workspace_dir/env/python/bin/python" "$repo_dir/tools/card.py" "$@" ;;
 esac
 if [ "${1:-}" = archive ]; then

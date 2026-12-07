@@ -31,14 +31,12 @@ The SAR entropy source feeds HMAC-DRBG-SHA-256. Repetition/population checks and
 
 PIN tokens enforce permissions, lifetime and RP binding. Operations requiring presence need a fresh button release/press. Reset invalidates credential/PIN state while preserving hardware trust.
 
-Credential handles and master sealing use authenticated encryption. Journal CRCs detect torn/corrupt writes; physical replay of mutable Flash state is not prevented. Attestation uses local keys and self-signed certificates. Preview-signing authority derived from an exportable credential is included in that credential's archive authority.
-
-See [installation](docs/installation.md), [device validation](docs/device-validation.md), [updates](docs/updates.md) and [recovery](docs/recovery.md).
+Credential handles and master sealing use AES-256-CCM. FIDO journal records and sector headers carry device-bound HMAC-SHA-256 tags truncated to 128 bits. CRC and publication markers detect corruption and incomplete writes. Physical replay of a previously valid Flash snapshot is not prevented. Attestation uses local keys and self-signed certificates. Exportable credentials include their derived preview-signing authority.
 
 ## Smart-card applications
 
-OpenPGP PW1/PW3/reset-code verifiers, PIV PIN/PUK and management authority, and OATH access-code authentication are independent. Selecting another application or resetting USB clears session authority. Retry decrements are published before checking a PIN. Successful verification restores the configured limit. A PIN verifier consists of a random salt and SHA-256 digest and is stored inside the authenticated/encrypted object journal.
+OpenPGP PW1/PW3/reset-code verifiers, PIV PIN/PUK and management authority, and OATH access-code authentication are independent. Selecting another application or resetting USB clears session authority. Retry decrements are published before checking a PIN; successful verification restores the configured limit. OpenPGP/PIV PIN verifiers use PBKDF2-HMAC-SHA-256 with 100000 iterations, a random 16-byte salt and a 32-byte output stored in the authenticated/encrypted object journal.
 
-The application-object master uses a separate KEY0 HMAC domain from FIDO storage. AES-256-CCM protects private objects and metadata inside the Flash Encryption layer. HOTP counters are committed before a response is returned; interruption may skip a code. Application resets do not affect other namespaces. Mutable Flash replay is not prevented.
+The application-object master uses a separate KEY0 HMAC domain from FIDO storage. AES-256-CCM protects private objects and metadata inside the Flash Encryption layer. HOTP counters are committed before a response is returned; interruption may skip a code. Application resets clear only their own namespace.
 
 PIV ships with the standard default PIN/PUK and management key; OpenPGP ships with standard default PW1/PW3. Replace default authority before installing credentials. Key material is never exported through these application handlers. ECC and general RSA operations use private values in internal RAM and wipe owned temporaries; they are not isolated DS objects. PIV attestation certificates are issued by an on-device application authority.

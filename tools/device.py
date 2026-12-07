@@ -19,11 +19,12 @@ def vendor(device,request):
     result=device.call(0x40,request)
     if not result or result[0]:raise RuntimeError('Device rejected request: '+result.hex())
     return result[1:]
-def main():
-    p=argparse.ArgumentParser();p.add_argument('--path');sub=p.add_subparsers(dest='command',required=True);sub.add_parser('health');sub.add_parser('info');sub.add_parser('reset');sub.add_parser('set-pin');sub.add_parser('change-pin');sub.add_parser('credentials');delete=sub.add_parser('delete');delete.add_argument('credential_id');uv=sub.add_parser('always-uv');uv.add_argument('value',choices=['on','off']);minimum=sub.add_parser('minimum-pin');minimum.add_argument('length',type=int);up=sub.add_parser('update');up.add_argument('bundle',type=Path);a=p.parse_args();device=connect(a.path)
+def main(argv=None,ask=None,emit=print):
+    ask=ask or getpass.getpass
+    p=argparse.ArgumentParser();p.add_argument('--path');sub=p.add_subparsers(dest='command',required=True);sub.add_parser('health');sub.add_parser('info');sub.add_parser('reset');sub.add_parser('set-pin');sub.add_parser('change-pin');sub.add_parser('credentials');delete=sub.add_parser('delete');delete.add_argument('credential_id');uv=sub.add_parser('always-uv');uv.add_argument('value',choices=['on','off']);minimum=sub.add_parser('minimum-pin');minimum.add_argument('length',type=int);up=sub.add_parser('update');up.add_argument('bundle',type=Path);a=p.parse_args(argv);device=connect(a.path)
     try:
         if a.command=='health':
-            names=['magic','schema','firmware','boot_status','crypto_fault','storage_ok','secure_boot','flash_encryption','usb_jtag_disabled','pad_jtag_disabled','psram_bytes','free_internal_bytes','resident_slots','resident_used','storage_free_bytes','usb_rom_download_disabled'];print(dict(zip(names,struct.unpack('<16I',vendor(device,b'\0')))))
+            names=['magic','schema','firmware','boot_status','crypto_fault','storage_ok','secure_boot','flash_encryption','usb_jtag_disabled','pad_jtag_disabled','psram_bytes','free_internal_bytes','resident_slots','resident_used','storage_free_bytes','usb_rom_download_disabled'];emit(dict(zip(names,struct.unpack('<16I',vendor(device,b'\0')))))
         elif a.command=='update':
             data=a.bundle.read_bytes()
             if len(data)<112 or data[:4]!=b'S3U1' or data[12:16]!=bytes(4) or struct.unpack_from('<I',data,4)[0]!=len(data)-112 or hashlib.sha256(data[112:]).digest()!=data[16:48]:raise ValueError('Invalid bundle')
@@ -33,16 +34,16 @@ def main():
         else:
             from fido2.ctap2 import Ctap2,ClientPin,Config,CredentialManagement
             ctap=Ctap2(device)
-            if a.command=='info':print(ctap.get_info())
-            elif a.command=='reset':ctap.reset();print('Authenticator reset')
+            if a.command=='info':emit(ctap.get_info())
+            elif a.command=='reset':ctap.reset();emit('Authenticator reset')
             elif a.command in ('set-pin','change-pin'):
-                pin=ClientPin(ctap);old=getpass.getpass('Current PIN: ') if a.command=='change-pin' else None;new=getpass.getpass('New PIN: ')
-                if new!=getpass.getpass('Repeat new PIN: '):raise ValueError('PINs do not match')
+                pin=ClientPin(ctap);old=ask('Current PIN: ') if a.command=='change-pin' else None;new=ask('New PIN: ')
+                if new!=ask('Repeat new PIN: '):raise ValueError('PINs do not match')
                 if old is None:pin.set_pin(new)
                 else:pin.change_pin(old,new)
-                print('PIN updated')
+                emit('PIN updated')
             else:
-                pin=ClientPin(ctap);permission=ClientPin.PERMISSION.CREDENTIAL_MGMT if a.command in ('credentials','delete') else ClientPin.PERMISSION.AUTHENTICATOR_CFG;token=pin.get_pin_token(getpass.getpass('PIN: '),permission)
+                pin=ClientPin(ctap);permission=ClientPin.PERMISSION.CREDENTIAL_MGMT if a.command in ('credentials','delete') else ClientPin.PERMISSION.AUTHENTICATOR_CFG;token=pin.get_pin_token(ask('PIN: '),permission)
                 if a.command in ('credentials','delete'):
                     manager=CredentialManagement(ctap,pin.protocol,token)
                     if a.command=='delete':manager.delete_cred({'type':'public-key','id':bytes.fromhex(a.credential_id)})
@@ -50,7 +51,7 @@ def main():
                         rows=[]
                         if manager.get_metadata()[1]:
                             for rp in manager.enumerate_rps():rows.append({'rp':rp[3],'credentials':manager.enumerate_creds(rp[4])})
-                        print(json.dumps(rows,indent=2,default=lambda value:value.hex() if isinstance(value,bytes) else str(value)))
+                        emit(json.dumps(rows,indent=2,default=lambda value:value.hex() if isinstance(value,bytes) else str(value)))
                 else:
                     config=Config(ctap,pin.protocol,token)
                     if a.command=='minimum-pin':config.set_min_pin_length(a.length)

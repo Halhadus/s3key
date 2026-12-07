@@ -4,10 +4,12 @@
 
 | Path | Contents |
 | --- | --- |
-| `workspace/backups` | Source-application backups and private device/archive backups |
+| `workspace/backups` | Replaced source files and private device/archive backups |
 | `workspace/build/firmware` | SDK configuration, ELF, map and signed images |
 | `workspace/build/host` | Native protocol, storage and transport test libraries/objects |
+| `workspace/build/host-asan` | AddressSanitizer protocol/storage builds |
 | `workspace/build/crypto` | Native crypto-service test library/objects |
+| `workspace/build/crypto-asan` | AddressSanitizer crypto-service builds |
 | `workspace/deps/esp-idf` | Pinned SDK checkout and submodules |
 | `workspace/deps/idf-tools` | Compiler, SDK tools and SDK Python environments |
 | `workspace/env/python` | Project Python environment |
@@ -25,7 +27,7 @@
 
 ## External workspace
 
-`S3KEY_WORKSPACE` selects an absolute workspace location. Within the checkout, only paths under `workspace/` are accepted so generated secrets stay outside tracked/package paths. Set it consistently for setup, builds and CLI use:
+`S3KEY_WORKSPACE` selects the workspace location. Within the checkout, only paths under `workspace/` are accepted. Set it consistently for setup, builds and CLI use:
 
 ```sh
 export S3KEY_WORKSPACE=/absolute/path/to/s3key-workspace

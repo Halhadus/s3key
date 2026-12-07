@@ -4,7 +4,7 @@ setup:
 	python3 tools/setup_workspace.py
 
 test:
-	$(PYTHON) tests/run.py
+	$(PYTHON) tests/run.py --functional --asan
 
 build:
 	$(PYTHON) tools/build.py

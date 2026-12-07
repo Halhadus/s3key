@@ -22,8 +22,6 @@ The firmware is a C application using ESP-IDF startup, FreeRTOS and hardware dri
 | `update_esp.c` | Owner-authorized application OTA |
 | `bootloader_components/s3key_guard` | Protected-root check and USB ROM download lockdown before the SDK security transition |
 
-Build requirements are described in [security](../SECURITY.md); host platform models are described in [testing](testing.md).
-
 ## Flash layout
 
 | Region | Offset | Size |
@@ -47,7 +45,7 @@ Protocol secrets, task buffers and Mbed TLS allocations use internal memory. Fla
 
 TinyUSB callbacks assemble messages or record cancellation/reset events. The main task dispatches protocol handlers outside those callbacks. Cooperative polls service USB during presence waits, storage operations and crypto work. HID KEEPALIVE distinguishes PROCESSING from UPNEEDED; CCID uses time-extension responses.
 
-Only one request owns the authenticator at a time. Partial/executing HID input blocks CCID dispatch, and CCID execution makes other HID requests busy. A transport switch selects a distinct CTAP channel, ending unrelated continuation state. Disconnect/suspend resets sessions and cancels authorization before an operation's commit boundary.
+Only one request owns the authenticator at a time. [USB transport arbitration](usb.md#request-ownership) serializes HID and CCID access. Disconnect/suspend resets sessions and cancels authorization before an operation's commit boundary.
 
 PIN tokens carry permissions, lifetime and optional RP binding. Management/assertion continuations expire and are invalidated by incompatible requests. A disconnect after publication can leave a committed operation without a host acknowledgment.
 
@@ -63,24 +61,26 @@ Device-bound credentials use persistent counter leases. Leases avoid a Flash com
 
 ## Journal and atomic publication
 
-Each journal record has a 16-byte metadata header, a separate 16-byte publication marker and a payload padded to 16-byte Flash units. The marker must match the metadata header's complement. Payload and metadata are written before publication, so readers ignore incomplete writes. Record keys encode kind and index; the credential/RP index representation spans the complete slot range.
+Journal records contain a 16-byte metadata header, a separate 16-byte publication marker, a payload padded to 16-byte Flash units and a 16-byte HMAC-SHA-256 tag. The tag authenticates the complete metadata header and unpadded payload. Its key is derived by KEY0 upstream HMAC over `S3Key-journal-auth-v3`. The marker must match the metadata header's complement and is written last, so readers ignore incomplete publication. CRC supplies an additional corruption check.
 
-Sector initialization writes its checksum block before its publication header. Garbage collection publishes a replacement before erasing the source. The Flash adapter checks raw erased units before encrypted writes and never overwrites a programmed 16-byte unit. Raw-erased ranges are treated as erased rather than as decrypted garbage.
+Sector headers also carry a 16-byte HMAC tag binding their format, generation and replaced sector generation. Sector initialization writes the tag before its publication header. Garbage collection authenticates copied records and publishes a replacement before erasing the source. The Flash adapter checks raw erased units before encrypted writes and never overwrites a programmed 16-byte unit. Raw-erased ranges are treated as erased rather than as decrypted garbage.
 
-Large Blob input is staged, checked for continuity/integrity and written to the inactive bank. A journal publication selects the complete new array. An incomplete transfer leaves the published bank available. Archive import uses a transaction boundary so unpublished imported credentials are discarded on abort or reboot. [Archive format](archive-format.md) specifies the wire representation.
+Large Blob input is staged in RAM and checked for continuity/integrity before any bank erase. Identical arrays reuse the published bank without writing it again. Changed arrays are written to the inactive bank and verified before a journal publication selects them. An incomplete transfer leaves the published bank available without erasing the inactive one. Archive import uses a transaction boundary so unpublished imported credentials are discarded on abort or reboot. [Archive format](archive-format.md) specifies the wire representation.
 
 ## Startup and trust
 
-Startup checks platform/security prerequisites, initializes entropy/DRBG and runs crypto self-tests before loading credential state. The application marks an OTA image valid only after successful initialization, at least two seconds of USB service and a mounted USB transport. A pending candidate that fails initialization or remains unmounted for 30 seconds is rejected through SDK rollback. Recovery status blocks normal FIDO operation when required state is unavailable.
+Startup checks platform/security prerequisites, initializes entropy/DRBG and runs crypto self-tests. It validates both credential and application-object storage before enabling normal commands. Pending OTA candidates use read-only validation; blank storage is initialized after confirmation. USB confirmation timing and rollback are described in [updates](updates.md#startup-confirmation). Storage failures enter recovery without an automatic reset.
 
 The storage master is sealed using a key derived by KEY0 upstream HMAC. DS uses KEY1's downstream purpose and separately encrypted RSA parameters. These authorities are distinct from the ES256 update-owner key and RSA Secure Boot signer. [Security](../SECURITY.md) defines their allocation and failure boundaries.
 
-Crypto services validate keys/points and verify generated signatures. Owned secret buffers are wiped. Request completion clears accelerator operand/key state under SDK locks and scrubs unused task-stack space with a guard below the current stack pointer.
+Request completion clears crypto peripheral state and scrubs unused task-stack space. [Crypto services](crypto.md#key-validation-and-cleanup) specifies validation and cleanup.
 
 ## Application objects
 
 The 256 KiB object partition uses two 128 KiB banks. Bank headers seal the application master under a KEY0-derived wrapping key, independently of FIDO storage. Records use AES-256-CCM with object ID, length and nonce authenticated; headers and publication markers use aligned encrypted Flash writes. PIN verifiers, HOTP counters, private keys and certificates share this journal. Namespace IDs isolate OpenPGP, PIV and OATH.
 
-An update appends a new authenticated record and publishes it last. Compaction copies live records into the other bank and publishes its header only when copying is complete. Multi-object changes, application reset and key moves use this bank switch atomically. A failed write invalidates the in-memory index until reload. Corrupt authenticated records fail closed. Live state is limited by one bank and 192 indexed objects; individual values are at most 8192 bytes.
+An update appends a new authenticated record and publishes it last. Compaction copies live records into the other bank and publishes its header only when copying is complete. Multiple effective object changes, nonempty application reset and key moves use this bank switch atomically. A failed write invalidates the in-memory index until reload. Corrupt authenticated records fail closed. Live state is limited by one bank and 192 indexed objects; individual values are at most 8192 bytes.
+
+Identical object writes authenticate and compare the existing value without programming Flash. Batch updates discard unchanged entries; one effective change follows the single-object append/compaction path, while multiple effective changes use the atomic bank switch. Missing deletions and empty namespace clears are no-ops.
 
 FIDO reset leaves application objects intact. Each application reset clears only its namespace. Signing trust, device roots and partition layout are preserved by every application reset.

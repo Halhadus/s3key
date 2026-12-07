@@ -18,7 +18,7 @@ From the source checkout, prepare the project environment:
 
 ```sh
 python3 tools/setup_workspace.py --offline
-workspace/env/python/bin/python tests/run.py
+workspace/env/python/bin/python tests/run.py --functional --asan
 ```
 
 `--offline` skips SDK/toolchain installation. The initial Python dependency installation needs access to the pinned packages; tests themselves do not use a network. See [workspace](workspace.md) for an external workspace path.

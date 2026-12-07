@@ -14,7 +14,7 @@ Archives are canonical CBOR files containing `{1: headerBytes, 2: records}`. `he
 
 Argon2id derives a 32-byte archive key from the UTF-8 passphrase on the host. COSE algorithm 31 selects AES-256-CCM with a 13-byte nonce and 16-byte tag. Protected headers are the canonical encoding of `{1: 31}`. Record `i` uses `noncePrefix || uint32BigEndian(i)`. The external AAD is `SHA256(headerBytes) || uint32BigEndian(i)`, encoded in the COSE `Enc_structure`. A fresh salt and nonce prefix are required for every archive. The complete header, index, ciphertext and final record count are authenticated.
 
-Archive transfers use CTAP command `0x50`. The prototype configuration identifier is `0x2876d868eeca4417`.
+Archive transfers use CTAP command `0x50`. The vendor configuration identifier is `0x2876d868eeca4417`.
 
 ## Passkey records
 

@@ -19,8 +19,8 @@ Use the signing workspace that matches the installed device. Build and prepare a
 
 ```sh
 workspace/env/python/bin/python tools/build.py
-workspace/env/python/bin/python tools/update.py workspace/build/firmware/s3key.bin --version 1.0.0 --output workspace/packages/s3key-1.0.0-update.bin
-./s3key update workspace/packages/s3key-1.0.0-update.bin
+workspace/env/python/bin/python tools/update.py workspace/build/firmware/s3key.bin --version 1.0.1 --output workspace/packages/s3key-1.0.1-update.bin
+./s3key update workspace/packages/s3key-1.0.1-update.bin
 ```
 
 The version argument must match the image's embedded release. The build verifies current and standby RSA signatures; the installed device accepts an image authorized by an unrevoked trusted signer and the current application-update owner.
@@ -49,8 +49,16 @@ Begin validates the owner signature, bounds and the reserved word before startin
 | 4 | Schedule reboot after successful completion |
 | 6 | Abort transfer |
 
-## Persistence and failure handling
+## Startup confirmation
 
-OTA does not write the active slot, journal or Blob banks. A partial transfer does not select the candidate. Startup checks platform, crypto and credential state, initializes USB and services it for at least two seconds before confirming a mounted candidate. Confirmation errors enter recovery. A failed candidate or one that does not mount within 30 seconds requests rollback; a reset before confirmation also triggers SDK rollback. A lost acknowledgment can occur after a successful state change, so inspect the running version before deciding whether a retry is needed.
+A pending candidate checks platform security, crypto self-tests and both data stores before confirmation. Store checks are read-only; blank storage is accepted for first initialization. USB must mount and run for at least two seconds before the candidate is confirmed. FIDO storage is then loaded or initialized, and normal commands are enabled. Object storage opens on the first smart-card request.
 
-The HID updater does not replace the bootloader, partition table or signing root. Physical application recovery also supports both OTA slots and OTA-selection reset; see [recovery](recovery.md#application-recovery-over-uart). Bootloader updates use an RSA-signed image from an unrevoked trusted authority, host-side XTS encryption with the device-specific backup key, and secure UART download. `tools/recovery.py` prepares that image and prints the UART commands without contacting hardware. This is a single-copy write, so power interruption requires another UART write rather than application A/B rollback. See [recovery](recovery.md) and [security](../SECURITY.md).
+Failed startup validation, a reset before confirmation or a candidate that remains unmounted for 30 seconds triggers SDK rollback. Confirmation or storage-initialization errors enter recovery. Store authentication failures never cause an automatic credential reset.
+
+## Transfer interruption
+
+The transfer writes only the inactive application slot. A partial transfer leaves the candidate unselected; reconnect and resend the bundle from the beginning. If acknowledgment was lost after finalization, inspect GetInfo and health before retrying. Rollback requires a valid trusted image in the previous slot. Data partitions and device roots are preserved.
+
+## Bootloader recovery
+
+Bootloader replacement and application recovery when HID is unavailable use [secure UART recovery](recovery.md#uart-and-bootloader-recovery), with a trusted RSA signer and the device's XTS backup key. Bootloader replacement has no A/B fallback.

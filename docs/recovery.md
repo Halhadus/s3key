@@ -6,17 +6,12 @@ Use `./s3key health` and `./s3key info` when application USB is available. Healt
 
 | Condition | Available path |
 | --- | --- |
-| Partial application OTA | Retry an authorized bundle; the inactive candidate is not selected until finalization |
+| Application OTA interrupted or acknowledgment lost | [Inspect the running version and restart the authorized transfer](updates.md#transfer-interruption) |
 | Unconfirmed candidate fails startup | SDK rollback to an eligible previous application |
-| FIDO store failure | Early CTAP reset can reinitialize storage after explicit long-touch approval |
+| FIDO store failure (`boot_status` 6) | Early CTAP reset can reinitialize storage after explicit long-touch approval |
+| Application-object failure (`boot_status` 8) | Recovery mode; no automatic erase. FIDO reset does not clear the object partition |
 | FIDO PIN retries exhausted | FIDO reset, with loss of existing FIDO credential validity |
 | Bootloader update or failed Flash bootloader | Physical secure UART, retained device-specific XTS key and an image signed by an unrevoked trusted signer |
-
-## Application update interruption
-
-Reconnect the device, inspect its running state and retry the owner-authorized application bundle from the beginning. The updater has bounded transfer state and a timeout. A candidate is selected only after complete validation. Credential storage is outside both application slots.
-
-If a completed update selected a candidate but its acknowledgment was lost, the device may boot the new image. Verify GetInfo's firmware version and health before assuming that the transfer failed. The previous slot must contain a valid, trusted image for rollback to succeed.
 
 ## Credential reset and archive restore
 
@@ -43,11 +38,11 @@ workspace/env/python/bin/python tools/build.py
 workspace/env/python/bin/python tools/recovery.py --device-id DEVICE --port PORT
 ```
 
-Preparation is offline: it checks the required security configuration, ESP32-S3/DIO/4 MiB header, bootloader descriptor and size below `0xf000`; verifies the RSA-3072 Secure Boot signature, embedded public key and ROM arithmetic parameters; encrypts a stable copy at Flash address `0x0`; and decrypts it locally to verify the round trip. It prints the expected Secure Boot key digest for comparison with the provisioning record. Output stays under `workspace/packages`. An existing identical result is retained; different ciphertext at the same output path is rejected. `--image` selects an archived signed bootloader and `--key` its trusted signing key.
+The tool verifies the image's signing authority, chip configuration and size, then prepares ciphertext for Flash address `0x0` under `workspace/packages/DEVICE`. It prints the expected signing-key digest and UART commands. `--image` selects an existing signed bootloader; `--key` selects its trusted signing key. The command does not open a serial port.
 
-The tool prints two commands and never opens a serial port. First run its `get_security_info` command in physical UART download mode. Require Secure Boot, Flash Encryption, Secure Download, the expected key purposes and an eligible signing digest. Its summary reports flags/purposes/revocations, not secret keys or the digest bytes. After checking these against the device's provisioning identity, run the printed `write_flash` command. It writes only the prepared ciphertext at `0x0`, with `--no-stub`, no compression and Flash header settings kept unchanged. `--force` bypasses esptool's plaintext-write protection specifically because this input is already encrypted.
+Enter physical UART download mode and run the printed `get_security_info` command. Check Secure Boot, Flash Encryption, Secure Download, key purposes and revocation flags against the provisioning record; the response does not contain digest bytes. Then run the printed `write_flash` command. It writes the prepared ciphertext at `0x0` with `--no-stub`, no compression and unchanged Flash header settings. Its `--force` argument permits writing the already encrypted input.
 
-For bootloader recovery, only the bootloader sectors are rewritten; application slots, partition table, journal and Blob banks are untouched. Recovery images must use layout 1 and the device's trusted signing policy. The partition-table offset is fixed at `0xf000`; the signed bootloader must fit below it.
+Bootloader recovery preserves the applications and data partitions. The signed bootloader must fit below the fixed partition table at `0xf000` and use the device's trusted signing policy.
 
 ### Application recovery over UART
 
@@ -57,11 +52,11 @@ Use a bootloader that establishes the required USB ROM download locks; replace i
 workspace/env/python/bin/python tools/recovery.py --application --device-id DEVICE --port PORT
 ```
 
-`--image` selects a previously signed application; otherwise the current build is used. Preparation validates the chip/Flash header, application descriptor, `s3key` project, semantic version and zero security version, then verifies RSA trust and the encryption round trip. It creates separate ciphertext for `ota_0` at `0x20000`, `ota_1` at `0x160000`, and empty encrypted OTA-selection data at `0x10000`.
+`--image` selects an existing signed application; otherwise the current build is used. The tool verifies its identity, version, layout and signing authority, then prepares separate ciphertext for `ota_0` at `0x20000`, `ota_1` at `0x160000`, and empty OTA-selection data at `0x10000`.
 
 With the device in secure UART download mode, run the printed status command and check its security policy against the provisioning record. The next command writes both application slots; the final command resets OTA selection. Keep the device in ROM download until all commands finish, then reset with BOOT released. Empty OTA selection boots `ota_0`. Bootloader, partition table and credential/object data are preserved.
 
-This is physical recovery with the device's XTS backup and a trusted RSA signer. It does not require an ES256 owner manifest and does not preserve the previous application as an A/B fallback. An interrupted write may require another UART recovery. Normal HID updates retain their owner authorization and A/B confirmation.
+Both application slots are replaced using RSA trust and the device's XTS key. The owner manifest and application A/B fallback belong to the HID update flow; an interrupted UART write may require another recovery attempt.
 
 ### Interruption and rollback limits
 
@@ -72,5 +67,3 @@ ROM requires an unrevoked trusted signature. Signing-key revocation is irreversi
 ## Workspace recovery
 
 Retain private signing keys, per-device HMAC roots and XTS keys, approved signed bootloaders/applications and encrypted credential archives. Build directories are disposable; key files are not. Source updates create backups of replaced paths under `workspace/backups/source-*` and stop on unknown source hashes. Resolve a conflict against the package without replacing the signing workspace.
-
-Keep device observations and private recovery data outside the committed source tree.

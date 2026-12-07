@@ -26,11 +26,7 @@
 | ARKG-P256 | Preview signing seed, public/private derivation | SW construction; accelerated SHA and applicable MPI/ECDH paths |
 | Random generation | HMAC-DRBG-SHA-256, periodic reseed | SAR entropy with RF disabled; HW random source and SHA |
 
-AES and MPI use synchronous SDK polling paths under the peripheral locks. Hardware acceleration remains enabled.
-
-## Linking
-
-The local service entry points are retained in the target ELF and checked by build verification.
+AES and MPI use synchronous SDK polling paths under the peripheral locks.
 
 ## Key validation and cleanup
 

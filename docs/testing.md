@@ -6,10 +6,18 @@ Prepare the host dependencies and run the native suite:
 
 ```sh
 python3 tools/setup_workspace.py --offline
-workspace/env/python/bin/python tests/run.py
+workspace/env/python/bin/python tests/run.py --functional --asan
 ```
 
-Initial setup installs pinned Python packages. Test execution uses no network or attached device. Libraries/objects are placed in `workspace/build/host` and `workspace/build/crypto`. Source/header/compile-option hashes identify cached objects. UndefinedBehaviorSanitizer is enabled. Add `--asan` to `tests/run.py` to instrument native C libraries with AddressSanitizer as well; this requires the compiler’s `libasan` runtime. Leak detection is disabled for the Python host process.
+Setup installs pinned Python packages. Test execution uses no network or attached device. Native libraries and cached objects are stored under `workspace/build`; ASan builds use `host-asan` and `crypto-asan`. UndefinedBehaviorSanitizer is always enabled. `--asan` additionally enables AddressSanitizer and requires the compiler's `libasan` runtime. Leak detection is disabled for the Python host process.
+
+`--functional` selects protocol flows, independent crypto vectors, storage operations, read-only startup probes and host-tool checks. The complete suite also includes mutation corpora and repeated injected power-cut tests; omit `--functional` to select it.
+
+`workspace/env/python/bin/python tools/static_check.py` checks Python syntax, the shell entrypoint, generated GetInfo and the fixed partition contract, then runs GCC `-fanalyzer` on storage, object/PIN dispatch, sealing, HID/CCID transport and startup units. It requires GCC with analyzer support and does not execute the firmware.
+
+## Coverage
+
+The complete native suite contains the following test areas:
 
 | Test area | Exercised behavior |
 | --- | --- |
@@ -33,7 +41,7 @@ Initial setup installs pinned Python packages. Test execution uses no network or
 
 Native protocol tests compile the handlers and journal and substitute host Flash/platform code. They use an independent OpenSSL peer and python-fido2 clients. Crypto-service tests compile `crypto_service.c` with the same Mbed TLS source revision as ESP-IDF, using a native software configuration, and compare against independent host implementations.
 
-The Flash model checks publication, erasure and injected power-cut/read/write failures.
+The Flash model records 16-byte program units and sector erases and supports interrupted/read/write failure cases. Functional tests check publication, repeat-write suppression, batch updates and persistent PIN/HOTP state. Device timing and endurance are covered by [device validation](device-validation.md).
 
 ## Generated metadata and target builds
 
@@ -42,7 +50,9 @@ workspace/env/python/bin/python tools/gen_info.py --check
 workspace/env/python/bin/python tools/build.py
 ```
 
-GetInfo generation must match its checked-in header. The target build includes `previewSign`/ARKG and the complete crypto service set. Build verification checks required crypto/security options, the component allowlist, retained service symbols and slot bounds.
+GetInfo generation must match its checked-in header. Build verification checks required crypto/security options, the component allowlist, retained service symbols, partition layout, image signatures and slot bounds.
+
+Pushes and pull requests run static checks, the functional native suite with ASan/UBSan and compile/verify the ESP32-S3 firmware. The manually dispatched firmware workflow additionally runs QEMU. CI creates disposable signing keys; installed devices require their existing signing authority.
 
 The signed image can be verified with the SDK environment's `espsecure.py verify_signature --version 2 --keyfile KEY IMAGE`. Use the intended public/signing authority and verify bootloader and application images as appropriate. Keep private keys in the selected workspace.
 
@@ -52,19 +62,10 @@ The signed image can be verified with the SDK environment's `espsecure.py verify
 
 ## Device validation
 
-Read-only application inspection is available through:
-
-```sh
-./s3key health
-./s3key info
-```
-
-The complete device-validation criteria are in [device validation](device-validation.md). They include USB/PC/SC interoperability, GPIO behavior, startup known-answer tests, entropy operation with RF disabled, interrupted writes/GC/import, OTA rollback, eFuse purposes/protection and secure recovery.
-
-SHA-512/t and DS execution, peripheral register cleanup and task-stack scrub require target execution. Boot-time self-tests gate application startup. QEMU coverage and unsupported peripherals are documented in [emulation](emulation.md).
+Use [device validation](device-validation.md) for USB/PC/SC interoperability, GPIO, entropy, hardware crypto, interrupted writes, endurance and recovery acceptance checks. QEMU coverage is specified in [emulation](emulation.md#test-coverage).
 
 ## Isolation of test state
 
 Use disposable credentials and a separate signing workspace for destructive/reset/provisioning tests.
 
-Test results, dumps and private archives belong in workspace output paths. [Development](development.md) describes source/backend changes and [recovery](recovery.md) covers interrupted device operations.
+Store test results, dumps and private archives in workspace output paths.

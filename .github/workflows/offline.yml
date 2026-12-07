@@ -5,8 +5,10 @@ permissions:
 jobs:
   native:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y build-essential libssl-dev python3-venv
       - run: python3 tools/setup_workspace.py --offline
-      - run: workspace/env/python/bin/python tests/run.py
+      - run: workspace/env/python/bin/python tools/static_check.py
+      - run: workspace/env/python/bin/python tests/run.py --functional --asan

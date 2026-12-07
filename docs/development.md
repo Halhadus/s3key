@@ -57,8 +57,8 @@ Update the generated header when changing advertised capabilities.
 ## Tests and packaging
 
 ```sh
-workspace/env/python/bin/python tests/run.py
-workspace/env/python/bin/python tools/package.py
+workspace/env/python/bin/python tools/static_check.py
+workspace/env/python/bin/python tests/run.py --functional --asan
 ```
 
 Native builds and caches stay under the workspace. The source archive includes the allowlisted source, tests, docs and license files from the working tree; it excludes the workspace, keys and generated caches.

@@ -15,10 +15,10 @@ class RuntimeTests(unittest.TestCase):
     def test_runtime_rp_metadata_bounds_are_checked_before_copying(self):
         import test_protocols as v
         lib=ctypes.CDLL(str(build()));v.init(lib);v.registration(rk=True);data=v.flash(lib,0x2a0000,0x110000)
-        at=next(i for i in range(0,len(data)-32,16) if data[i:i+4]==b'HDR2' and 1024<=data[i+6]+((data[i+7]>>3)<<8)<2048);n=data[at+4]+(data[at+5]<<8);payload=data[at+32:at+32+n];address=0x2a0000+at+32
+        at=next(i for i in range(0,len(data)-32,16) if data[i:i+4]==b'HDR3' and 1024<=data[i+6]+((data[i+7]>>3)<<8)<2048);n=data[at+4]+(data[at+5]<<8);payload=data[at+32:at+32+n];address=0x2a0000+at+32
         for field,value in ((0,0),(0,254),(1,65),(0,1)):
-            changed=bytearray(payload);changed[field]=value;lib.host_load(address,bytes(changed),n);out=ctypes.create_string_buffer(b'G'*2048,2048);self.assertEqual(lib.credential_read(0,out),0);self.assertEqual(out.raw,b'G'*2048)
-        lib.host_load(address,payload,n);out=ctypes.create_string_buffer(2048);self.assertEqual(lib.credential_read(0,out),1)
+            lib.host_load(address,payload,n);self.assertEqual(lib.storage_load(),1);changed=bytearray(payload);changed[field]=value;lib.host_load(address,bytes(changed),n);out=ctypes.create_string_buffer(b'G'*2048,2048);self.assertEqual(lib.credential_read(0,out),0);self.assertEqual(out.raw,b'G'*2048)
+        lib.host_load(address,payload,n);self.assertEqual(lib.storage_load(),1);out=ctypes.create_string_buffer(2048);self.assertEqual(lib.credential_read(0,out),1)
     def test_sha_backend_failure_latches_fault_and_clears_output(self):
         lib=ctypes.CDLL(str(build()));fault=ctypes.c_int.in_dll(lib,'crypto_fault')
         for stage in (1,2,3):

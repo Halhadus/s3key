@@ -19,12 +19,13 @@ Retain the signing workspace, per-device HMAC roots and 64-byte Flash Encryption
 | Signing | ARKG derivation/verification, distinct signing handle, UP/UV policy and malformed ticket rejection |
 | Storage | Power interruption during FIDO/object commit, compaction, multi-object publication, Blob publication and archive import |
 | Smart-card applications | GnuPG/OpenSC/PCSC interoperability, key import/generation/signing, PIN retries and application isolation, OATH RFC vectors/counter persistence and PIV certificate operations |
-| Randomness | Available SAR entropy with RF disabled and fault behavior; sample/fault tests |
+| Randomness | Entropy availability with RF disabled, reseeding and failure handling during key generation |
 | Hardware crypto | Known-answer outputs, SHA-512/t, a correctly provisioned DS object and independently verified signatures |
 | OTA | Rejection before erase, complete transfer, state preservation, failed-startup rollback and valid-image confirmation |
 | Hardware trust | KEY0..KEY3 purposes/protection, current/standby Secure Boot digests, release Flash Encryption, disabled debug and both USB ROM download paths disabled |
 | Recovery | Secure UART behavior under the final eFuses and an eligible approved recovery image |
-| Version compatibility | Owner-authorized older application accepted; malformed/reserved-word bundles rejected |
+| Update policy | Owner-authorized versions accepted without a version floor; malformed/reserved-word bundles rejected |
+| Flash usage | Program/erase counts, compaction latency and endurance under the intended PIN/OTP workload |
 
 The firmware's startup checks cover selected crypto known-answer/signature tests and platform/store prerequisites before OTA confirmation.
 

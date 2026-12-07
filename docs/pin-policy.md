@@ -10,9 +10,9 @@ The device maintains eight persistent PIN retries. Three consecutive failures in
 
 ## Policy configuration
 
-AlwaysUV requires PIN authorization for operations covered by that policy. Without an enrolled PIN, the special configuration escape for disabling initially enabled AlwaysUV remains available. Enabling complexity policy is one-way until reset. Complexity rejects repeated characters and simple increasing/decreasing Unicode sequences. A policy change may force a new PIN; choosing the old PIN again does not satisfy forced change.
+AlwaysUV requires PIN authorization for operations covered by that policy. It can be disabled without a PIN token when no PIN is enrolled. Enabling complexity policy is one-way until reset. Complexity rejects repeated characters and simple increasing/decreasing Unicode sequences. A policy change may force a new PIN; choosing the old PIN again does not satisfy forced change.
 
-The minimum PIN length and complexity status are disclosed only to configured RP hashes. At most eight RP IDs are retained. PIN configuration and credential management use authenticated request transcripts and token permissions. `enableLongTouchForReset` succeeds idempotently; long touch is enabled by default and cannot be disabled through configuration.
+The `minPinLength` and `pinComplexityPolicy` extension outputs are restricted to configured RP hashes; at most eight are retained. GetInfo reports the authenticator's PIN policy. PIN configuration and credential management use authenticated request transcripts and token permissions. `enableLongTouchForReset` succeeds idempotently; long touch is enabled by default and cannot be disabled through configuration.
 
 ## Reset
 

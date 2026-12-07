@@ -91,6 +91,17 @@ class SmartCardTests(unittest.TestCase):
         self.select(OATH)
         for alg,size,expected in ((1,20,94287082),(2,32,46119246),(3,64,90693936)):
             name=bytes([48+alg]);self.request(1,data=tlv(0x71,name)+tlv(0x73,bytes([0x20|alg,8])+(b'1234567890'*7)[:size]));answer=dict(parse(self.request(0xa2,0,1,tlv(0x71,name)+tlv(0x74,(59//30).to_bytes(8,'big')))))[0x76];self.assertEqual(int.from_bytes(answer[1:],'big')%100000000,expected)
+    def test_oath_program_counts_preserve_hotp_and_totp_persistence(self):
+        self.select(OATH)
+        for name,kind,properties in ((b'hotp',0x11,b''),(b'totp',0x21,b''),(b'increasing',0x21,b'\x78\x01')):self.request(1,data=tlv(0x71,name)+tlv(0x73,bytes([kind,6])+b'12345678901234567890')+properties)
+        programs=self.lib.model_card_program_bytes();erases=self.lib.model_card_erase_count()
+        for expected in (755224,287082):
+            answer=dict(parse(self.request(0xa2,0,1,tlv(0x71,b'hotp'))))[0x76];self.assertEqual(int.from_bytes(answer[1:],'big')%1000000,expected)
+        self.assertEqual(self.lib.model_card_program_bytes(),programs+576);programs+=576
+        for step in (1,1,2):self.request(0xa2,0,1,tlv(0x71,b'totp')+tlv(0x74,step.to_bytes(8,'big')))
+        self.assertEqual(self.lib.model_card_program_bytes(),programs)
+        for step in (1,2):self.request(0xa2,0,1,tlv(0x71,b'increasing')+tlv(0x74,step.to_bytes(8,'big')))
+        self.assertEqual(self.lib.model_card_program_bytes(),programs+576);self.assertEqual(self.lib.model_card_erase_count(),erases)
     def test_oath_password_mutual_auth_and_replay(self):
         self.select(OATH);key=b'password-key-1234';challenge=b'12345678';self.request(3,data=tlv(0x73,b'\x01'+key)+tlv(0x74,challenge)+tlv(0x75,hmac.digest(key,challenge,'sha1')));selected=dict(parse(self.select(OATH)));self.request(0xa1,expected=0x6982);data=tlv(0x75,hmac.digest(key,selected[0x74],'sha1'))+tlv(0x74,challenge);self.assertEqual(dict(parse(self.request(0xa3,data=data)))[0x75],hmac.digest(key,challenge,'sha1'));self.request(0xa1);self.request(0xa3,data=data,expected=0x6984)
     def test_oath_touch_list_rename_delete_and_calculate_all(self):

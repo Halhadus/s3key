@@ -1,5 +1,11 @@
 # Using S3Key
 
+## Graphical manager
+
+Run `./s3key gui` on a desktop with Tkinter installed (`tk` on Arch Linux, `python3-tk` on Debian/Ubuntu). Select an application and action; leave the device/reader field empty when exactly one matching device is connected. PINs, passwords and management keys are entered in masked dialogs.
+
+The manager provides FIDO status, PIN/policy and credential management, signed application updates, PIV key generation, application information/APDU access and OATH account/password operations. Complete physical-presence requests on the device. Use a standard OpenPGP client for OpenPGP key management.
+
 ## Identify the device
 
 The CLI selects HID VID/PID `cafe:2876`. Close clients holding the key if they prevent access, then inspect it:
@@ -71,11 +77,11 @@ Archives preserve credential IDs, private keys, RP/user metadata, HMAC secrets a
 
 ## Signing, updates and reset
 
-`previewSign` is built into the firmware. A compatible client creates a separate signing handle through MakeCredential and requests signatures through GetAssertion. [Signing](signing.md) defines the CBOR fields, ARKG derivation and UP/UV policy.
+A compatible `previewSign` client creates a signing handle through MakeCredential and requests signatures through GetAssertion. [Signing](signing.md) defines the CBOR fields, ARKG derivation and UP/UV policy.
 
 Use `./s3key update BUNDLE` for an owner-authorized application bundle; [updates](updates.md) describes signing and transfer. Bootloader replacement and physical recovery use the secure UART procedure in [recovery](recovery.md).
 
-`./s3key reset` must be issued in the initial ten-second power-up window. Release the button, then hold it continuously for five seconds when requested. FIDO reset invalidates FIDO credentials, its PIN and preview signing handles. It preserves OpenPGP/PIV/OATH state. It preserves firmware trust and eFuse security state. Re-enroll accounts or restore eligible archives afterward.
+`./s3key reset` must be issued in the initial ten-second power-up window. Release the button, then hold it continuously for five seconds when requested. It invalidates FIDO credentials, the FIDO PIN and preview signing handles while preserving OpenPGP/PIV/OATH state and hardware/firmware trust. Re-enroll accounts or restore eligible archives afterward.
 
 ## Smart-card applications
 

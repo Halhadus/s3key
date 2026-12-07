@@ -1,10 +1,10 @@
 # Preview signing
 
-`previewSign` is available through MakeCredential/GetAssertion in the firmware.
+`previewSign` creates an ARKG signing handle through MakeCredential and signs client-provided digests through GetAssertion.
 
 ## Protocol compatibility
 
-The extension uses the version-4 draft wire format and ARKG_P256_ESP256 algorithm identifier `-65539`. The ARKG public-seed identifier is `-65700`. Clients must implement this draft encoding and derivation.
+The extension uses the version-4 draft wire format with algorithm identifier `-65539` and public-seed identifier `-65700`. Clients must implement this encoding and derivation.
 
 ## Registration
 
@@ -12,7 +12,7 @@ Registration requests `previewSign: {3: [-65539], 4: flags}` within makeCredenti
 
 ## Handle binding and authorization
 
-The signing seed is derived from the credential secret, RP hash, a fresh auxiliary nonce and the signed-in handle policy. The handle has an independent HMAC binding to the credential and RP. Archive export of an eligible credential preserves its derived signing authority.
+The signing seed is derived from the credential secret, RP hash, a fresh auxiliary nonce and the policy in the authenticated handle. The handle has an independent HMAC binding to the credential and RP. Archive export of an eligible credential preserves its derived signing authority.
 
 ## Public derivation
 

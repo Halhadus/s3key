@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Bounded Flash journal with sector copy/commit/retire GC. */
 #include "key.h"
 #include "tinycrypt/hmac_prng.h"
+#include "tinycrypt/hmac.h"
 #include "mbedtls/sha256.h"
 #define SECTOR_HEADER 32u
 #define RECORD_HEADER 32u
@@ -14,7 +15,7 @@
 #define NO_KEY 0xffffffffu
 #define RP_KEY(i) (FIDO_SLOTS+(i))
 typedef struct { uint32_t address,sequence;uint16_t length;uint8_t kind,pad; } Index;
-typedef struct { uint32_t epoch,replaces;uint16_t end;uint8_t valid,pad; } Sector;
+typedef struct { uint32_t epoch,replaces;uint16_t end;uint8_t valid; } Sector;
 static Index index_table[KEY_COUNT];
 static Sector sectors[STORE_SECTORS];
 static uint8_t rp_cache[2][32];static uint16_t rp_refs[FIDO_SLOTS];static unsigned rp_cache_id[2]={NO_KEY,NO_KEY},rp_cache_next;
@@ -22,31 +23,36 @@ unsigned storage_blob_staging;static unsigned blob_bank=NO_KEY;
 static unsigned sequence,epoch,active_sector,pending_rp=NO_KEY;
 static uint32_t counter_next,counter_limit;
 static unsigned import_active,import_first,committed_first,committed_last;
+static uint8_t auth_key[32];
 KeyState state;
 int storage_ok,storage_full;
 
 static unsigned base(unsigned sector) { return STORE_BASE+4096*sector; }
-static unsigned record_size(unsigned n) { return (RECORD_HEADER+n+15)&~15u; }
+static unsigned record_size(unsigned n) { return ((RECORD_HEADER+n+15)&~15u)+16; }
+static int tag_begin(struct tc_hmac_state_struct *mac,const uint8_t h[16]) { return tc_hmac_set_key(mac,auth_key,32) && tc_hmac_init(mac) && tc_hmac_update(mac,h,16); }
+static int tag_end(struct tc_hmac_state_struct *mac,uint8_t tag[16]) { uint8_t full[32];int ok=tc_hmac_final(full,32,mac) && !crypto_fault;if(ok) memcpy(tag,full,16);wipe(full,sizeof(full));wipe(mac,sizeof(*mac));return ok; }
+static int header_tag(const uint8_t h[16],uint8_t tag[16]) { struct tc_hmac_state_struct mac;int ok=tag_begin(&mac,h) && tag_end(&mac,tag);wipe(&mac,sizeof(mac));return ok; }
 static int all_ff(const uint8_t *p,unsigned n) { for(unsigned i=0;i<n;i++) if(p[i]!=255) return 0;return 1; }
 static int erased(unsigned address,unsigned n) { uint8_t b[256];for(unsigned i=0;i<n;i+=sizeof(b)) { unsigned z=n-i;if(z>sizeof(b)) z=sizeof(b);if(!flash_read_safe(address+i,b,z) || !all_ff(b,z)) return 0;platform_poll(); }return 1; }
-static int fail(void) { storage_ok=0;return 0; }
+static int fail(void) { storage_ok=0;wipe(auth_key,sizeof(auth_key));return 0; }
 static int record_published(unsigned address,const uint8_t h[16]) { uint8_t marker[16];if(!flash_read_safe(address+16,marker,16)) return -1;for(unsigned i=0;i<16;i++) if(marker[i]!=(uint8_t)~h[i]) return 0;return 1; }
 static int read_record(unsigned address,uint8_t h[16]) {
-    if(!flash_read_safe(address,h,16) || !equal(h,"HDR2",4) || record_published(address,h)!=1) return 0;unsigned n=h[4]|((unsigned)h[5]<<8),key=h[6]|((unsigned)(h[7]>>3)<<8);if(n>MAX_RECORD || key>=KEY_COUNT || (h[7]&7)>4 || !le32(h+8) || record_size(n)>4096-(address&4095)) return 0;
-    uint8_t b[64];uint32_t crc=crc32_update(0xffffffff,h+4,8);for(unsigned o=0;o<n;o+=64) { unsigned z=n-o;if(z>64) z=64;if(!flash_read_safe(address+32+o,b,z)) return 0;crc=crc32_update(crc,b,z); }return crc==le32(h+12);
+    if(!flash_read_safe(address,h,16) || !equal(h,"HDR3",4) || record_published(address,h)!=1) return 0;unsigned n=h[4]|((unsigned)h[5]<<8),key=h[6]|((unsigned)(h[7]>>3)<<8);if(n>MAX_RECORD || key>=KEY_COUNT || (h[7]&7)>4 || !le32(h+8) || record_size(n)>4096-(address&4095)) return 0;
+    uint8_t b[64],tag[16],actual[16];struct tc_hmac_state_struct mac;int ok=tag_begin(&mac,h);uint32_t crc=crc32_update(0xffffffff,h+4,8);for(unsigned o=0;ok && o<n;o+=64) { unsigned z=n-o;if(z>64) z=64;ok=flash_read_safe(address+32+o,b,z);if(ok) { crc=crc32_update(crc,b,z);ok=tc_hmac_update(&mac,b,z); } }if(ok) ok=tag_end(&mac,tag) && flash_read_safe(address+record_size(n)-16,actual,16) && equal(tag,actual,16);wipe(&mac,sizeof(mac));wipe(b,sizeof(b));wipe(tag,16);wipe(actual,16);return ok && crc==le32(h+12);
 }
 /* kind: 0 metadata, 1 credential/RP, 2 tombstone, 3 staged import,
  * 4 normalized import already covered by the durable import generation floor. */
 static int write_record(unsigned address,unsigned key,unsigned kind,unsigned seq,const void *payload,unsigned n) {
     uint8_t h[16];memset(h,255,16);h[4]=n;h[5]=n>>8;h[6]=key;h[7]=kind|((key>>8)<<3);putle32(h+8,seq);uint32_t crc=crc32_update(0xffffffff,h+4,8);crc=crc32_update(crc,payload,n);putle32(h+12,crc);
-    memcpy(h,"HDR2",4);uint8_t marker[16];for(unsigned i=0;i<16;i++) marker[i]=~h[i];if((n && !flash_write_safe(address+32,payload,n)) || !flash_write_safe(address,h,16) || !flash_write_safe(address+16,marker,16)) return 0;return read_record(address,h);
+    memcpy(h,"HDR3",4);uint8_t marker[16],tag[16];struct tc_hmac_state_struct mac;int ok=tag_begin(&mac,h) && (!n || tc_hmac_update(&mac,payload,n)) && tag_end(&mac,tag);wipe(&mac,sizeof(mac));for(unsigned i=0;i<16;i++) marker[i]=~h[i];ok=ok && (!n || flash_write_safe(address+32,payload,n)) && flash_write_safe(address+record_size(n)-16,tag,16) && flash_write_safe(address,h,16) && flash_write_safe(address+16,marker,16);wipe(tag,sizeof(tag));return ok && read_record(address,h);
 }
 static void use_record(unsigned key,unsigned kind,unsigned seq,unsigned address,unsigned n) { index_table[key].address=address;index_table[key].sequence=seq;index_table[key].length=n;index_table[key].kind=kind;if(seq>sequence) sequence=seq; }
+static int checked(unsigned key) { Index *e=&index_table[key];uint8_t h[16];if(!e->address || !read_record(e->address,h) || e->length!=(unsigned)(h[4]|h[5]<<8) || key!=(unsigned)(h[6]|(h[7]>>3)<<8) || e->sequence!=le32(h+8) || e->kind!=(h[7]&7)) return fail();platform_poll();return 1; }
 static int begin_sector(unsigned s,unsigned replaces) {
-    if(epoch==0xffffffffu || !flash_erase_safe(base(s)) || !erased(base(s),4096)) return 0;uint8_t h[20];memset(h,255,sizeof(h));putle32(h+4,++epoch);putle32(h+8,replaces);putle32(h+12,1);putle32(h+16,crc32_update(0xffffffff,h+4,12));
-    if(!flash_write_safe(base(s)+16,h+16,4)) return 0;sectors[s].epoch=epoch;sectors[s].replaces=replaces;sectors[s].end=SECTOR_HEADER;sectors[s].valid=0;return 1;
+    if(epoch==0xffffffffu || !flash_erase_safe(base(s)) || !erased(base(s),4096)) return 0;uint8_t h[32];memcpy(h,"SEC3",4);putle32(h+4,++epoch);putle32(h+8,replaces);putle32(h+12,3);
+    if(!header_tag(h,h+16) || !flash_write_safe(base(s)+16,h+16,16)) return 0;sectors[s].epoch=epoch;sectors[s].replaces=replaces;sectors[s].end=SECTOR_HEADER;sectors[s].valid=0;return 1;
 }
-static int commit_sector(unsigned s) { uint8_t prefix[16];memcpy(prefix,"SEC2",4);putle32(prefix+4,sectors[s].epoch);putle32(prefix+8,sectors[s].replaces);putle32(prefix+12,1);if(!flash_write_safe(base(s),prefix,16)) return 0;uint8_t h[20];if(!flash_read_safe(base(s),h,20) || !equal(h,"SEC2",4) || le32(h+16)!=crc32_update(0xffffffff,h+4,12)) return 0;sectors[s].valid=1;return 1; }
+static int commit_sector(unsigned s) { uint8_t prefix[16],tag[16],h[32];memcpy(prefix,"SEC3",4);putle32(prefix+4,sectors[s].epoch);putle32(prefix+8,sectors[s].replaces);putle32(prefix+12,3);if(!flash_write_safe(base(s),prefix,16) || !flash_read_safe(base(s),h,32) || !equal(prefix,h,16) || !header_tag(h,tag) || !equal(tag,h+16,16)) return 0;sectors[s].valid=1;return 1; }
 static int live_key(unsigned key) { return index_table[key].address && (key<FIDO_SLOTS || key>=2*FIDO_SLOTS || rp_refs[key-FIDO_SLOTS] || pending_rp==key-FIDO_SLOTS); }
 static unsigned sector_live(unsigned s,unsigned exclude) { unsigned total=0;for(unsigned k=0;k<KEY_COUNT;k++) if(k!=exclude && live_key(k) && (index_table[k].address&~4095u)==base(s)) total+=record_size(index_table[k].length);return total; }
 unsigned storage_live_bytes(void) { unsigned n=0;for(unsigned k=0;k<KEY_COUNT;k++) if(live_key(k)) n+=record_size(index_table[k].length);return n; }
@@ -57,7 +63,7 @@ unsigned storage_free_bytes(void) { unsigned cap=(STORE_SECTORS-1)*(4096-SECTOR_
 static int collect(unsigned spare,unsigned source,unsigned key,unsigned kind,const void *payload,unsigned n) {
     if(!begin_sector(spare,sectors[source].epoch)) return fail();uint8_t buffer[MAX_RECORD];unsigned pos=SECTOR_HEADER;
     for(unsigned k=0;k<KEY_COUNT;k++) if(k!=key && live_key(k) && (index_table[k].address&~4095u)==base(source)) {
-        Index old=index_table[k];if(!flash_read_safe(old.address+32,buffer,old.length) || !write_record(base(spare)+pos,k,old.kind,old.sequence,buffer,old.length)) { wipe(buffer,sizeof(buffer));return fail(); }pos+=record_size(old.length);platform_poll();
+        Index old=index_table[k];uint8_t h[16];if(!read_record(old.address,h) || !flash_read_safe(old.address+32,buffer,old.length) || !write_record(base(spare)+pos,k,old.kind,old.sequence,buffer,old.length)) { wipe(buffer,sizeof(buffer));return fail(); }pos+=record_size(old.length);platform_poll();
     }
     unsigned new_seq=sequence+1;if((key!=NO_KEY && !write_record(base(spare)+pos,key,kind,new_seq,payload,n)) || !commit_sector(spare)) { wipe(buffer,sizeof(buffer));return fail(); }
     /* Publish RAM indices only after the sector's atomic commit. */
@@ -96,29 +102,30 @@ static uint8_t blob_staging[BLOB_BANK_SIZE];
 static uint8_t import_blob[40];
 static int blob_hash(unsigned bank,unsigned n,uint8_t out[32]) { mbedtls_sha256_context h;uint8_t part[128];mbedtls_sha256_init(&h);int ok=!mbedtls_sha256_starts_ret(&h,0);for(unsigned at=0;ok && at<n;at+=sizeof(part)) { unsigned z=n-at;if(z>sizeof(part)) z=sizeof(part);ok=flash_read_safe(BLOB_BASE+bank*BLOB_BANK_SIZE+at,part,z) && !mbedtls_sha256_update_ret(&h,part,z);platform_poll(); }if(ok) ok=!mbedtls_sha256_finish_ret(&h,out);mbedtls_sha256_free(&h);wipe(part,sizeof(part));return ok; }
 void storage_blob_abort(void) { wipe(blob_staging,sizeof(blob_staging));storage_blob_staging=blob_total=blob_written=0; }
-int storage_blob_begin(unsigned total) { storage_blob_abort();if(!storage_ok || total<17 || total>LARGE_BLOB_SIZE) return 0;blob_target=blob_bank==0?1:0;for(unsigned at=0;at<BLOB_BANK_SIZE;at+=4096) if(!flash_erase_safe(BLOB_BASE+blob_target*BLOB_BANK_SIZE+at)) return 0;blob_total=total;storage_blob_staging=1;return 1; }
+int storage_blob_begin(unsigned total) { storage_blob_abort();if(!storage_ok || total<17 || total>LARGE_BLOB_SIZE) return 0;blob_target=blob_bank==0?1:0;blob_total=total;storage_blob_staging=1;return 1; }
 int storage_blob_write(unsigned offset,const void *p,unsigned n) { if(!storage_blob_staging || offset!=blob_written || n>blob_total-offset) return 0;memcpy(blob_staging+offset,p,n);blob_written+=n;return 1; }
-int storage_blob_finish(void) { uint8_t h[32],tag[16],m[40];if(!storage_blob_staging || blob_written!=blob_total || !flash_write_safe(BLOB_BASE+blob_target*BLOB_BANK_SIZE,blob_staging,blob_total) || !blob_hash(blob_target,blob_total-16,h) || !flash_read_safe(BLOB_BASE+blob_target*BLOB_BANK_SIZE+blob_total-16,tag,16) || !equal(tag,h,16)) { storage_blob_abort();return 0; }if(!blob_hash(blob_target,blob_total,h)) { storage_blob_abort();return 0; }putle32(m,blob_target);putle32(m+4,blob_total);memcpy(m+8,h,32);int ok;if(import_active) { memcpy(import_blob,m,40);ok=1; }else ok=append(KEY_BLOB,0,m,40);if(ok && !import_active) { blob_bank=blob_target;state.large_len=blob_total; }storage_blob_abort();wipe(h,32);wipe(tag,16);wipe(m,40);return ok; }
+int storage_blob_finish(void) { uint8_t h[32],current[32],m[40];unsigned target=blob_target;int ok=0,same=0;if(!storage_ok || crypto_fault || !storage_blob_staging || blob_written!=blob_total) goto done;hash256(blob_staging,blob_total-16,h);if(crypto_fault || !equal(h,blob_staging+blob_total-16,16)) goto done;hash256(blob_staging,blob_total,h);if(crypto_fault) goto done;if(blob_bank<2 && blob_total==state.large_len) { if(!blob_hash(blob_bank,blob_total,current)) goto done;same=equal(h,current,32); }if(!operation_commit()) goto done;if(same) target=blob_bank;else { for(unsigned at=0;at<BLOB_BANK_SIZE;at+=4096) if(!flash_erase_safe(BLOB_BASE+target*BLOB_BANK_SIZE+at)) goto done;if(!flash_write_safe(BLOB_BASE+target*BLOB_BANK_SIZE,blob_staging,blob_total) || !blob_hash(target,blob_total,current) || !equal(h,current,32)) goto done; }putle32(m,target);putle32(m+4,blob_total);memcpy(m+8,h,32);if(import_active) { memcpy(import_blob,m,40);ok=1; }else ok=same || append(KEY_BLOB,0,m,40);if(ok && !import_active) { blob_bank=target;state.large_len=blob_total; }
+done: storage_blob_abort();wipe(h,sizeof(h));wipe(current,sizeof(current));wipe(m,sizeof(m));return ok; }
 int storage_blob_reload(void) { Index *e=&index_table[KEY_BLOB];uint8_t m[40],h[32];int pending=index_table[KEY_IMPORT].address && index_table[KEY_IMPORT].length==48 && index_table[KEY_IMPORT].sequence>e->sequence;if(pending) { if(!flash_read_safe(index_table[KEY_IMPORT].address+40,m,40)) return 0;pending=le32(m+4)!=0; }if(!pending && !e->address) { empty_blob();return 1; }if((!pending && (e->kind || e->length!=40 || !flash_read_safe(e->address+32,m,40))) || le32(m)>1 || le32(m+4)<17 || le32(m+4)>LARGE_BLOB_SIZE) return 0;blob_bank=le32(m);state.large_len=le32(m+4);int ok=blob_hash(blob_bank,state.large_len,h) && equal(h,m+8,32);wipe(h,32);wipe(m,40);return ok; }
 int storage_commit(void) { if(!storage_ok || crypto_fault || !core_valid()) return 0;uint8_t b[CORE_SIZE];if(!core_encode(b)) { wipe(b,sizeof(b));return fail(); }if(!same_payload(KEY_CONFIG,b,CORE_SIZE) && !append(KEY_CONFIG,0,b,CORE_SIZE)) { wipe(b,sizeof(b));return fail(); }wipe(b,sizeof(b));if(blob_bank<2 || storage_blob_staging) return 1;uint8_t initial[17]={0x80},h[32];hash256(initial,1,h);memcpy(initial+1,h,16);int ok=storage_blob_begin(17) && storage_blob_write(0,initial,17) && storage_blob_finish();wipe(initial,17);wipe(h,32);return ok; }
 static const uint8_t *rp_hash(unsigned id) {
     for(unsigned i=0;i<2;i++) if(rp_cache_id[i]==id) { rp_cache_next=i^1;return rp_cache[i]; }
     if(id>=FIDO_SLOTS) { storage_ok=0;return rp_cache[0]; }unsigned i=rp_cache_next;rp_cache_next^=1;uint8_t p[319];Index *r=&index_table[RP_KEY(id)];wipe(rp_cache[i],32);rp_cache_id[i]=NO_KEY;
-    if(id>=FIDO_SLOTS || !r->address || r->kind!=1 || r->length<3 || r->length>319 || !flash_read_safe(r->address+32,p,r->length) || !p[0] || p[0]>253 || p[1]>64 || r->length!=2u+p[0]+p[1]) { storage_ok=0;return rp_cache[i]; }
+    if(id>=FIDO_SLOTS || !r->address || r->kind!=1 || r->length<3 || r->length>319 || !checked(RP_KEY(id)) || !flash_read_safe(r->address+32,p,r->length) || !p[0] || p[0]>253 || p[1]>64 || r->length!=2u+p[0]+p[1]) { storage_ok=0;return rp_cache[i]; }
     hash256(p+2,p[0],rp_cache[i]);rp_cache_id[i]=id;wipe(p,sizeof(p));platform_poll();return rp_cache[i];
 }
 static int refs(void) { memset(rp_refs,0,sizeof(rp_refs));for(unsigned i=0;i<FIDO_SLOTS;i++) if(credential_reserved(i)) { uint8_t rpbytes[74];if(!flash_read_safe(index_table[i].address+32,rpbytes,74)) return 0;unsigned rp=rpbytes[64]|((unsigned)rpbytes[73]<<8);if(rp>=FIDO_SLOTS || !index_table[RP_KEY(rp)].address || index_table[RP_KEY(rp)].kind!=1) return 0;rp_refs[rp]++; }return 1; }
-int storage_load(void) {
+static int load_storage(int writable) {
     import_active=committed_first=committed_last=0;wipe(&state,sizeof(state));memset(index_table,0,sizeof(index_table));memset(sectors,0,sizeof(sectors));rp_cache_id[0]=rp_cache_id[1]=NO_KEY;rp_cache_next=storage_blob_staging=0;blob_bank=NO_KEY;memset(rp_refs,0,sizeof(rp_refs));sequence=epoch=active_sector=0;counter_next=counter_limit=0;pending_rp=NO_KEY;storage_ok=storage_full=0;
-    unsigned valid=0;for(unsigned i=0;i<STORE_SECTORS;i++) { uint8_t h[20];if(!flash_read_safe(base(i),h,20)) return 0;if(equal(h,"SEC2",4) && le32(h+12)==1 && le32(h+16)==crc32_update(0xffffffff,h+4,12) && le32(h+4)) { sectors[i].valid=1;sectors[i].epoch=le32(h+4);sectors[i].replaces=le32(h+8);if(sectors[i].epoch>epoch) epoch=sectors[i].epoch;valid++; } }
+    wipe(auth_key,sizeof(auth_key));if(!storage_auth_key(auth_key)) return fail();unsigned valid=0;for(unsigned i=0;i<STORE_SECTORS;i++) { uint8_t h[32],tag[16];if(!flash_read_safe(base(i),h,32)) return fail();int current=equal(h,"SEC3",4);if(current && (le32(h+12)!=3 || !header_tag(h,tag) || !equal(tag,h+16,16))) return fail();if(current && le32(h+4)) { sectors[i].valid=1;sectors[i].epoch=le32(h+4);sectors[i].replaces=le32(h+8);if(sectors[i].epoch>epoch) epoch=sectors[i].epoch;valid++; } }
     for(unsigned i=0;i<STORE_SECTORS;i++) if(sectors[i].valid) for(unsigned j=0;j<STORE_SECTORS;j++) if(i!=j && sectors[j].valid && sectors[j].replaces==sectors[i].epoch) { sectors[i].valid=0;break; }
     unsigned newest=0;for(unsigned i=0;i<STORE_SECTORS;i++) if(sectors[i].valid) {
-        unsigned pos=SECTOR_HEADER;while(pos+RECORD_HEADER<=4096) { uint8_t h[16];if(!flash_read_safe(base(i)+pos,h,16)) return 0;if(all_ff(h,16)) break;int published=record_published(base(i)+pos,h);if(published<0) return 0;if(!equal(h,"HDR2",4) || !published) { pos=4096;break; }if(!read_record(base(i)+pos,h)) return 0;
+        unsigned pos=SECTOR_HEADER;while(pos+RECORD_HEADER<=4096) { uint8_t h[16];if(!flash_read_safe(base(i)+pos,h,16)) return 0;if(all_ff(h,16)) break;int published=record_published(base(i)+pos,h);if(published<0) return 0;if(!equal(h,"HDR3",4) || !published) { pos=4096;break; }if(!read_record(base(i)+pos,h)) return 0;
             unsigned n=h[4]|((unsigned)h[5]<<8),key=h[6]|((unsigned)(h[7]>>3)<<8),seq=le32(h+8);Index *e=&index_table[key];if(!e->address || seq>e->sequence || (seq==e->sequence && sectors[i].epoch>sectors[(e->address-STORE_BASE)/4096].epoch)) use_record(key,h[7]&7,seq,base(i)+pos,n);pos+=record_size(n);platform_poll(); }
         sectors[i].end=pos;if(sectors[i].epoch>newest) { newest=sectors[i].epoch;active_sector=i; }
     }
     if(!index_table[KEY_CONFIG].address) {
-        if(sequence || valid || !erased(STORE_BASE,STORE_END-STORE_BASE) || !defaults()) return 0;storage_ok=1;sectors[0].valid=0;if(!storage_commit()) return 0;return 1;
+        if(sequence || valid || !erased(STORE_BASE,STORE_END-STORE_BASE)) return fail();if(!writable) return 1;if(!defaults()) return fail();storage_ok=1;sectors[0].valid=0;return storage_commit();
     }
     if(index_table[KEY_IMPORT].address) { uint8_t range[8];if(index_table[KEY_IMPORT].length!=48 || !flash_read_safe(index_table[KEY_IMPORT].address+32,range,8)) return 0;committed_first=le32(range);committed_last=le32(range+4); }
     for(unsigned i=0;i<FIDO_SLOTS;i++) if(index_table[i].kind==3 && !credential_used(i)) memset(&index_table[i],0,sizeof(Index));
@@ -126,9 +133,11 @@ int storage_load(void) {
     if(!storage_blob_reload()) return 0;
     if(!core_valid()) return 0;
     for(unsigned i=0;i<FIDO_SLOTS;i++) if(index_table[RP_KEY(i)].address && index_table[RP_KEY(i)].kind==1) { uint8_t p[319];unsigned n=index_table[RP_KEY(i)].length;if(n<3 || n>sizeof(p) || !flash_read_safe(index_table[RP_KEY(i)].address+32,p,n) || !p[0] || p[0]>253 || p[1]>64 || n!=2u+p[0]+p[1]) return 0;(void)rp_hash(i); }
-    if(!refs() || (!index_table[KEY_BLOB].address && credential_count())) return 0;storage_ok=1;if(!index_table[KEY_BLOB].address && !storage_commit()) return 0;
+    if(!refs() || (!index_table[KEY_BLOB].address && credential_count())) return fail();storage_ok=1;if(writable && !index_table[KEY_BLOB].address && !storage_commit()) return fail();
     for(unsigned i=0;i<FIDO_SLOTS;i++) if(credential_used(i)) { Credential c;if(!credential_read(i,&c)) { wipe(&c,sizeof(c));return fail(); }wipe(&c,sizeof(c));platform_poll(); }return 1;
 }
+int storage_load(void) { return load_storage(1)?1:fail(); }
+int storage_probe(void) { int ok=load_storage(0);storage_ok=0;wipe(auth_key,sizeof(auth_key));wipe(&state,sizeof(state));return ok; }
 int storage_reset(void) { if(!operation_commit()) return 0;session_reset();storage_ok=0;for(unsigned a=STORE_BASE;a<STORE_END;a+=4096) if(!flash_erase_safe(a)) return 0;return storage_load(); }
 int credential_used(unsigned slot) { return slot<FIDO_SLOTS && index_table[slot].address && (index_table[slot].kind==1 || index_table[slot].kind==4 || (index_table[slot].kind==3 && index_table[slot].sequence>=committed_first && index_table[slot].sequence<=committed_last)); }
 int credential_reserved(unsigned slot) { return credential_used(slot) || (slot<FIDO_SLOTS && import_active && index_table[slot].kind==3 && index_table[slot].sequence>=import_first); }
@@ -137,16 +146,16 @@ const uint8_t *credential_rp(unsigned slot) { static uint8_t zero[32];unsigned r
 int credential_id_matches(unsigned slot,const uint8_t id[64]) { uint8_t b[64];return credential_used(slot) && flash_read_safe(index_table[slot].address+32,b,64) && equal(b,id,64); }
 unsigned credential_count(void) { unsigned count=0;for(unsigned i=0;i<FIDO_SLOTS;i++) count+=credential_used(i);return count; }
 unsigned credential_remaining(void) { unsigned free=FIDO_SLOTS-credential_count(),bytes=storage_free_bytes(),estimate=bytes/record_size(75);return free<estimate?free:estimate; }
-unsigned credential_remaining_worst(void) { unsigned free=FIDO_SLOTS-credential_count(),bytes=storage_free_bytes(),estimate=(bytes>704?bytes-704:0)/704;return free<estimate?free:estimate; }
+unsigned credential_remaining_worst(void) { unsigned free=FIDO_SLOTS-credential_count(),bytes=storage_free_bytes(),cost=record_size(74+4*64)+record_size(319),reserve=record_size(CORE_SIZE)+record_size(48)+record_size(40)+record_size(4),estimate=(bytes>reserve?bytes-reserve:0)/cost;return free<estimate?free:estimate; }
 int credential_decode(const uint8_t *id,unsigned n,const uint8_t rp[32],Credential *c);
 static unsigned credential_core(const uint8_t b[74]) { return 74u+b[65]+b[66]+b[67]+(b[68]&127); }
 int credential_id_read(const Credential *c,unsigned at,void *out,unsigned n) { unsigned length=c->id_len?c->id_len:64;if(at>length || n>length-at) return 0;if(!c->external) { memcpy(out,c->id+at,n);return 1; }if(!c->source || c->source>FIDO_SLOTS) return 0;Index *e=&index_table[c->source-1];uint8_t b[74];return flash_read_safe(e->address+32,b,74) && flash_read_safe(e->address+32+credential_core(b)+2+at,out,n); }
 int credential_match(unsigned slot,const void *id,unsigned n) { if(!credential_used(slot)) return 0;Index *e=&index_table[slot];uint8_t b[74],part[64];if(!flash_read_safe(e->address+32,b,74)) return 0;if(!(b[2]&64)) return n==64 && equal(b,id,64);unsigned pos=credential_core(b);uint8_t len[2];if(!flash_read_safe(e->address+32+pos,len,2) || n!=(unsigned)(len[0]|len[1]<<8)) return 0;for(unsigned at=0;at<n;at+=sizeof(part)) { unsigned z=n-at;if(z>sizeof(part)) z=sizeof(part);if(!flash_read_safe(e->address+34+pos+at,part,z) || !equal(part,(const uint8_t *)id+at,z)) return 0; }return 1; }
 static int extra_crypt(int enc,const Credential *c,const void *id,unsigned n,const void *in,void *out,uint8_t tag[16]) { uint8_t key[32],aad[128];hkdf256(state.master_key,"import secret",c->id,64,key);memcpy(aad,c->id,64);memcpy(aad+64,c->rp,32);hash256(id,n,aad+96);int ok=ccm_bytes(enc,key,c->id+4,12,aad,128,in,96,out,tag);wipe(key,32);wipe(aad,128);return ok; }
 int credential_read(unsigned slot,Credential *c) {
-    if(!credential_used(slot) && !credential_reserved(slot)) return 0;uint8_t b[MAX_RECORD],rpdata[319];Index *e=&index_table[slot];if(e->length<74 || e->length>sizeof(b) || !flash_read_safe(e->address+32,b,e->length)) return 0;
+    if(!credential_used(slot) && !credential_reserved(slot)) return 0;uint8_t b[MAX_RECORD],rpdata[319];Index *e=&index_table[slot];if(e->length<74 || e->length>sizeof(b) || !checked(slot) || !flash_read_safe(e->address+32,b,e->length)) return 0;
     unsigned rp=b[64]|((unsigned)b[73]<<8),user=b[65],name=b[66],display=b[67],blob=b[68]&127,pos=credential_core(b);if(rp>=FIDO_SLOTS || user>64 || name>64 || display>64 || blob>64 || pos>e->length) return 0;
-    Index *r=&index_table[RP_KEY(rp)];if(!r->address || r->kind!=1 || r->length<3 || r->length>sizeof(rpdata) || !flash_read_safe(r->address+32,rpdata,r->length) || !rpdata[0] || rpdata[0]>253 || rpdata[1]>64 || r->length!=2u+rpdata[0]+rpdata[1]) return 0;
+    Index *r=&index_table[RP_KEY(rp)];if(!r->address || r->kind!=1 || r->length<3 || r->length>sizeof(rpdata) || !checked(RP_KEY(rp)) || !flash_read_safe(r->address+32,rpdata,r->length) || !rpdata[0] || rpdata[0]>253 || rpdata[1]>64 || r->length!=2u+rpdata[0]+rpdata[1]) return 0;
     wipe(c,sizeof(*c));if(!credential_decode(b,64,rp_hash(rp),c) || !c->resident) return 0;c->rp_len=rpdata[0];c->rp_name_len=rpdata[1];memcpy(c->rp_id,rpdata+2,c->rp_len);memcpy(c->rp_name,rpdata+2+c->rp_len,c->rp_name_len);c->created=le32(b+69);if(!c->created) return 0;
     c->user_len=user;c->name_len=name;c->display_len=display;c->blob_len=blob;c->backed_up=b[68]>>7;c->source=slot+1;unsigned z=74;memcpy(c->user,b+z,user);z+=user;memcpy(c->user_name,b+z,name);z+=name;memcpy(c->display_name,b+z,display);z+=display;memcpy(c->blob,b+z,blob);
     int ok=1;if(c->external) { unsigned length=pos+2<=e->length?(unsigned)(b[pos]|b[pos+1]<<8):0;uint8_t secrets[96];ok=length && length<=1023 && e->length>=pos+2+length+113 && extra_crypt(0,c,b+pos+2,length,b+pos+2+length,secrets,b+pos+2+length+96);if(ok) { c->id_len=length;memcpy(c->secret,secrets,64);memcpy(c->large_key,secrets+64,32);unsigned at=pos+2+length+112;c->rp_name_len=b[at];ok=c->rp_name_len<=64 && e->length==at+1+c->rp_name_len;if(ok) memcpy(c->rp_name,b+at+1,c->rp_name_len); }wipe(secrets,96); }else ok=e->length==pos;wipe(b,sizeof(b));wipe(rpdata,sizeof(rpdata));platform_poll();return ok;
