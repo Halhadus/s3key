@@ -3,18 +3,16 @@
 import sys;sys.dont_write_bytecode=True
 import argparse,struct,time,os,getpass,json,hashlib
 from pathlib import Path
-from fido2.hid import CtapHidDevice
+from fido2.hid import CtapHidDevice,list_descriptors,open_connection
 from config import WORKSPACE,USB_VID,USB_PID
 
 def connect(path=None):
-    devices=[]
-    for d in CtapHidDevice.list_devices():
-        if d.descriptor.vid==USB_VID and d.descriptor.pid==USB_PID and (path is None or os.fsdecode(d.descriptor.path)==path):devices.append(d)
-        else:d.close()
-    if len(devices)!=1:
-        for d in devices:d.close()
-        raise RuntimeError('Select exactly one S3Key device')
-    return devices[0]
+    devices=[d for d in list_descriptors() if d.vid==USB_VID and d.pid==USB_PID and (path is None or os.fsdecode(d.path)==path)]
+    if not devices:raise RuntimeError('No accessible S3Key FIDO HID device found (cafe:2876); check hidraw permissions and USB interfaces')
+    if len(devices)!=1:raise RuntimeError('Multiple S3Key devices found; select one with --path /dev/hidrawN')
+    connection=open_connection(devices[0])
+    try:return CtapHidDevice(devices[0],connection)
+    except BaseException:connection.close();raise
 def vendor(device,request):
     result=device.call(0x40,request)
     if not result or result[0]:raise RuntimeError('Device rejected request: '+result.hex())

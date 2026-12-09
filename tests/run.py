@@ -8,7 +8,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 def functional_tests():
     loader=unittest.defaultTestLoader;suite=unittest.TestSuite()
-    for module in ('test_sdk','test_card_tools','test_gui_tools','test_client','test_extensions','test_source_tools','test_emulator_tools','test_storage_auth','test_card_storage','test_startup'):suite.addTests(loader.loadTestsFromName(module))
+    for module in ('test_sdk','test_card_tools','test_gui_tools','test_hid_discovery','test_key_store','test_presence','test_client','test_extensions','test_source_tools','test_emulator_tools','test_storage_auth','test_card_storage','test_startup'):suite.addTests(loader.loadTestsFromName(module))
     import test_protocols,test_smartcard
     for name in loader.getTestCaseNames(test_protocols.CtapTests):
         if name not in ('test_malformed_bounded','test_torn_storage'):suite.addTest(test_protocols.CtapTests(name))

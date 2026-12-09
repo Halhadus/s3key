@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import hashlib,zlib,os,subprocess,tempfile
+from pathlib import Path
+from key_store import load_private
 def verify_rsa_signature(data,key):
     from cryptography.exceptions import InvalidSignature
     from cryptography.hazmat.primitives import hashes
@@ -15,23 +17,38 @@ def verify_rsa_signature(data,key):
         return hashlib.sha256(block[36:812]).hexdigest()
     raise ValueError('No valid RSA-PSS bootloader block binds this key and the ROM hardware parameters')
 def load_key(path):
-    from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import rsa
-    if path.is_symlink() or path.stat().st_mode&0o077:raise ValueError('Signing key must be a private regular file: '+str(path))
-    key=serialization.load_pem_private_key(path.read_bytes(),password=None)
+    key=load_private(path)
     if not isinstance(key,rsa.RSAPrivateKey) or key.key_size!=3072:raise ValueError('Secure Boot signing key must be RSA-3072')
     return key
 
-def sign_images(paths,key_paths,tool):
-    keys=[load_key(path) for path in key_paths]
+def sign_images(paths,key_paths,tool,keys=None):
+    from cryptography.hazmat.primitives import serialization,hashes
+    from cryptography.hazmat.primitives.asymmetric import padding,utils
+    from config import WORKSPACE,workspace_init
+    keys=keys if keys is not None else [load_key(path) for path in key_paths]
+    if len(keys)!=2:raise ValueError('Exactly two Secure Boot signers are required')
     if keys[0].public_key().public_numbers()==keys[1].public_key().public_numbers():raise ValueError('Secure Boot signing authorities must be distinct')
     for path in paths:
-        for key,key_path in zip(keys,key_paths):
-            try:verify_rsa_signature(path.read_bytes(),key)
-            except ValueError:
-                fd,name=tempfile.mkstemp(prefix='signature-',suffix='.bin',dir=path.parent);os.close(fd);candidate=type(path)(name)
-                try:
-                    subprocess.run([tool,'sign_data','--version','2','--append_signatures','--keyfile',str(key_path),'--output',str(candidate),str(path)],check=True);verify_rsa_signature(candidate.read_bytes(),key);os.replace(candidate,path)
-                finally:
-                    if candidate.exists():candidate.unlink()
-        for key in keys:verify_rsa_signature(path.read_bytes(),key)
+        data=path.read_bytes();valid=[]
+        for key in keys:
+            try:verify_rsa_signature(data,key);valid.append(True)
+            except ValueError:valid.append(False)
+        if all(valid):continue
+        if any(valid):data=data[:-4096]
+        data+=b'\xff'*(-len(data)%4096);workspace_init()
+        with tempfile.TemporaryDirectory(prefix='sign-',dir=WORKSPACE/'env/tmp') as temporary:
+            folder=Path(temporary);source=folder/'image.bin';source.write_bytes(data);publics=[];signatures=[]
+            digest=hashlib.sha256(data).digest()
+            for index,key in enumerate(keys):
+                public=folder/('public-'+str(index)+'.pem');public.write_bytes(key.public_key().public_bytes(serialization.Encoding.PEM,serialization.PublicFormat.SubjectPublicKeyInfo));publics.append(str(public))
+                signature=folder/('signature-'+str(index)+'.bin');signature.write_bytes(key.sign(digest,padding.PSS(mgf=padding.MGF1(hashes.SHA256()),salt_length=32),utils.Prehashed(hashes.SHA256())));signatures.append(str(signature))
+            candidate=folder/'signed.bin';subprocess.run([tool,'sign_data','--version','2','--signature',*signatures,'--pub-key',*publics,'--output',str(candidate),str(source)],check=True)
+            signed=candidate.read_bytes()
+            for key in keys:verify_rsa_signature(signed,key)
+            fd,name=tempfile.mkstemp(prefix='signed-',suffix='.bin',dir=path.parent)
+            try:
+                with os.fdopen(fd,'wb') as stream:stream.write(signed);stream.flush();os.fsync(stream.fileno())
+                os.replace(name,path)
+            finally:
+                if os.path.exists(name):os.unlink(name)

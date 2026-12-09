@@ -6,6 +6,8 @@ from config import WORKSPACE
 import provision,recovery
 
 class RecoveryTests(unittest.TestCase):
+    def setUp(self):
+        prompt=patch('key_store.getpass.getpass',return_value='test-private-key-passphrase');prompt.start();self.addCleanup(prompt.stop)
     def temporary(self):return tempfile.TemporaryDirectory(dir=WORKSPACE/'env/tmp')
     def header(self):
         data=bytearray(8192);data[0]=0xe9;data[1]=3;data[2]=2;data[3]=0x2f;data[12]=9;data[32]=0x50;return data
@@ -55,7 +57,7 @@ class RecoveryTests(unittest.TestCase):
     def fixture(self,directory):
         from cryptography.hazmat.primitives import serialization
         from cryptography.hazmat.primitives.asymmetric import rsa
-        base=Path(directory);build=base/'build';self.config(build/'firmware/sdkconfig');folder=base/'keys/devices/unit-01';folder.mkdir(parents=True);(folder/'flash-xts.bin').write_bytes(bytes(range(64)));(folder/'flash-xts.bin').chmod(0o600);key=base/'keys/boot.pem';signing=rsa.generate_private_key(public_exponent=65537,key_size=3072);key.write_bytes(signing.private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.PKCS8,serialization.NoEncryption()));key.chmod(0o600);image=base/'boot.bin';image.write_bytes(self.signed(signing));(base/'env/tmp').mkdir(parents=True);return base,build,image,key
+        base=Path(directory);build=base/'build';self.config(build/'firmware/sdkconfig');folder=base/'keys/devices/unit-01';folder.mkdir(parents=True);(folder/'flash-xts.bin').write_bytes(bytes(range(64)));(folder/'flash-xts.bin').chmod(0o600);key=base/'keys/boot.pem';signing=rsa.generate_private_key(public_exponent=65537,key_size=3072);key.write_bytes(signing.private_bytes(serialization.Encoding.PEM,serialization.PrivateFormat.PKCS8,serialization.BestAvailableEncryption(b'test-private-key-passphrase')));key.chmod(0o600);image=base/'boot.bin';image.write_bytes(self.signed(signing));(base/'env/tmp').mkdir(parents=True);return base,build,image,key
     def signed(self,key,data=None):
         from cryptography.hazmat.primitives import hashes
         from cryptography.hazmat.primitives.asymmetric import padding,utils
@@ -97,7 +99,7 @@ class RecoveryTests(unittest.TestCase):
     def test_application_preparation_binds_each_ciphertext_to_its_address(self):
         from cryptography.hazmat.primitives import serialization
         with self.temporary() as directory:
-            base,build,image,key=self.fixture(directory);signer=serialization.load_pem_private_key(key.read_bytes(),None);image.write_bytes(self.signed(signer,self.application()));calls=[]
+            base,build,image,key=self.fixture(directory);signer=serialization.load_pem_private_key(key.read_bytes(),b'test-private-key-passphrase');image.write_bytes(self.signed(signer,self.application()));calls=[]
             def encrypt(data,xts,address,key=None):calls.append((data,address));return bytes([address//0x10000])*len(data)
             with patch.object(recovery,'WORKSPACE',base),patch.object(provision,'WORKSPACE',base),patch.object(recovery,'BUILD',build),patch.object(recovery,'workspace_init'),patch.object(recovery,'sdk_tool',return_value='/sdk/espsecure.py'),patch.object(recovery,'encrypt_copy',side_effect=encrypt):images=recovery.prepare_application('unit-01',image,key)
             self.assertEqual([address for _,address in calls],[0x20000,0x160000,0x10000]);self.assertEqual(calls[-1][0],b'\xff'*8192)

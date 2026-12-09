@@ -11,7 +11,7 @@ def verify_release(data):
     parts=list(map(int,version[1].split('.')));cmake=re.search(r'project\(s3key VERSION ([0-9.]+)\)',(ROOT/'CMakeLists.txt').read_text())
     if any(part>255 for part in parts) or int(numeric[1],16)!=(parts[0]<<16|parts[1]<<8|parts[2]) or not cmake or cmake[1]!=version[1]:raise RuntimeError('Release macros and CMake version differ')
     if data[48:80].split(b'\0',1)[0]!=version[1].encode() or b'\0' not in data[48:80]:raise RuntimeError('Application descriptor and source release differ')
-def verify(folder):
+def verify(folder,signing_keys=None):
     from layout import verify_source,verify_binary
     verify_source();verify_binary((folder/'partition_table/partition-table.bin').read_bytes())
     config={}
@@ -21,7 +21,7 @@ def verify(folder):
     required.update({'SECURE_BOOT_V2_ENABLED':'y','SECURE_FLASH_ENC_ENABLED':'y','SECURE_FLASH_ENCRYPTION_AES256':'y','SECURE_FLASH_ENCRYPTION_MODE_RELEASE':'y','SECURE_ENABLE_SECURE_ROM_DL_MODE':'y','ESPTOOLPY_FLASHMODE_DIO':'y','PARTITION_TABLE_OFFSET':'0xf000'})
     for name,value in required.items():
         if config.get('CONFIG_'+name)!=value:raise RuntimeError('Required build policy missing: '+name+'='+value)
-    forbidden=['ESP_WIFI_ENABLED','BT_ENABLED','SECURE_BOOT_ALLOW_JTAG','SECURE_BOOT_ENABLE_AGGRESSIVE_KEY_REVOKE','SECURE_DISABLE_ROM_DL_MODE','BOOTLOADER_APP_ANTI_ROLLBACK','SECURE_BOOT_ALLOW_UNUSED_DIGEST_SLOTS','SECURE_BOOT_V2_ALLOW_EFUSE_RD_DIS','SECURE_BOOT_ALLOW_ROM_BASIC','SECURE_BOOT_SKIP_VALIDATE_IN_DEEP_SLEEP','BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP','BOOTLOADER_SKIP_VALIDATE_ON_POWER_ON','BOOTLOADER_SKIP_VALIDATE_ALWAYS']
+    forbidden=['SECURE_BOOT_BUILD_SIGNED_BINARIES','ESP_WIFI_ENABLED','BT_ENABLED','SECURE_BOOT_ALLOW_JTAG','SECURE_BOOT_ENABLE_AGGRESSIVE_KEY_REVOKE','SECURE_DISABLE_ROM_DL_MODE','BOOTLOADER_APP_ANTI_ROLLBACK','SECURE_BOOT_ALLOW_UNUSED_DIGEST_SLOTS','SECURE_BOOT_V2_ALLOW_EFUSE_RD_DIS','SECURE_BOOT_ALLOW_ROM_BASIC','SECURE_BOOT_SKIP_VALIDATE_IN_DEEP_SLEEP','BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP','BOOTLOADER_SKIP_VALIDATE_ON_POWER_ON','BOOTLOADER_SKIP_VALIDATE_ALWAYS']
     for name in forbidden:
         if config.get('CONFIG_'+name)=='y':raise RuntimeError('Forbidden configuration: '+name)
     desc=json.loads((folder/'project_description.json').read_text());components=desc.get('build_components',[])
@@ -36,13 +36,14 @@ def verify(folder):
     if size>0x140000:raise RuntimeError('Application does not fit OTA slot')
     from config import WORKSPACE
     from signing import load_key,verify_rsa_signature
+    signing_keys=signing_keys if signing_keys is not None else [load_key(WORKSPACE/'keys'/name) for name in ('secure-boot.pem','secure-boot-standby.pem')]
     for image in (folder/'s3key.bin',folder/'bootloader/bootloader.bin'):
         data=image.read_bytes()
         if image.name=='s3key.bin':verify_release(data)
         if image.name=='s3key.bin' and (data[32:36]!=bytes.fromhex('3254cdab') or data[36:40]!=bytes(4)):raise RuntimeError('Expected ESP application descriptor with zero reserved security version')
         if image.name=='bootloader.bin' and len(data)>0xf000:raise RuntimeError('Signed bootloader overlaps the partition table')
         if sum(data[-4096+1216*i:-4096+1216*i+4]==b'\xe7\x02\0\0' for i in range(3))!=2:raise RuntimeError('Expected exactly two Secure Boot signature blocks')
-        for key in ('secure-boot.pem','secure-boot-standby.pem'):verify_rsa_signature(image.read_bytes(),load_key(WORKSPACE/'keys'/key))
+        for key in signing_keys:verify_rsa_signature(image.read_bytes(),key)
     print('Verified:',size,'bytes; Secure Boot signatures: 2')
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('folder',type=Path);a=p.parse_args();verify(a.folder)

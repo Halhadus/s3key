@@ -10,13 +10,13 @@
 #include "freertos/task.h"
 static usb_phy_handle_t phy;
 static unsigned usb_started;
-static const tusb_desc_device_t device={.bLength=18,.bDescriptorType=TUSB_DESC_DEVICE,.bcdUSB=0x0200,.bMaxPacketSize0=64,.idVendor=S3KEY_USB_VID,.idProduct=S3KEY_USB_PID,.bcdDevice=0x0101,.iManufacturer=1,.iProduct=2,.bNumConfigurations=1};
-static const uint8_t report[]={0x06,0xd0,0xf1,0x09,1,0xa1,1,0x09,0x20,0x15,0,0x26,0xff,0,0x75,8,0x95,64,0x81,2,0x09,0x21,0x95,64,0x91,2,0xc0};
+static const tusb_desc_device_t device={.bLength=18,.bDescriptorType=TUSB_DESC_DEVICE,.bcdUSB=0x0200,.bMaxPacketSize0=64,.idVendor=S3KEY_USB_VID,.idProduct=S3KEY_USB_PID,.bcdDevice=0x0102,.iManufacturer=1,.iProduct=2,.bNumConfigurations=1};
+static const uint8_t report[]={0x06,0xd0,0xf1,0x09,1,0xa1,1,0x09,0x20,0x15,0,0x26,0xff,0,0x75,8,0x95,64,0x81,2,0x09,0x21,0x75,8,0x95,64,0x91,2,0xc0};
 static const uint8_t config[]={TUD_CONFIG_DESCRIPTOR(1,2,0,TUD_CONFIG_DESC_LEN+TUD_HID_INOUT_DESC_LEN+77,0,100),TUD_HID_INOUT_DESCRIPTOR(0,0,HID_ITF_PROTOCOL_NONE,sizeof(report),0x01,0x81,64,5),0x9,0x4,0x1,0x0,0x2,0xb,0x0,0x0,0x0,0x36,0x21,0x10,0x1,0x0,0x7,0x2,0x0,0x0,0x0,0xa0,0xf,0x0,0x0,0xa0,0xf,0x0,0x0,0x1,0x80,0x25,0x0,0x0,0x80,0x25,0x0,0x0,0x1,0xfe,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0xfe,0x0,0x4,0x0,0x2a,0x20,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x1,0x7,0x5,0x2,0x2,0x40,0x0,0x0,0x7,0x5,0x82,0x2,0x40,0x0,0x0};
 uint8_t const *tud_descriptor_device_cb(void) { return (const uint8_t *)&device; }
 uint8_t const *tud_descriptor_configuration_cb(uint8_t index) { (void)index;return config; }
 uint8_t const *tud_hid_descriptor_report_cb(uint8_t instance) { (void)instance;return report; }
-uint16_t const *tud_descriptor_string_cb(uint8_t index,uint16_t language) { (void)language;static uint16_t buffer[32];const char *s=index==1?"Halhadus":index==2?"S3Key":0;if(!index) { buffer[0]=0x0304;buffer[1]=0x0409;return buffer; }if(!s) return 0;unsigned n=strlen(s);if(n>31) n=31;for(unsigned i=0;i<n;i++) buffer[i+1]=(uint8_t)s[i];buffer[0]=(TUSB_DESC_STRING<<8)|(2*n+2);return buffer; }
+uint16_t const *tud_descriptor_string_cb(uint8_t index,uint16_t language) { (void)language;static uint16_t buffer[32];const char *s=index==1 || index==2?"S3Key":0;if(!index) { buffer[0]=0x0304;buffer[1]=0x0409;return buffer; }if(!s) return 0;unsigned n=strlen(s);if(n>31) n=31;for(unsigned i=0;i<n;i++) buffer[i+1]=(uint8_t)s[i];buffer[0]=(TUSB_DESC_STRING<<8)|(2*n+2);return buffer; }
 uint16_t tud_hid_get_report_cb(uint8_t instance,uint8_t id,hid_report_type_t type,uint8_t *buffer,uint16_t requested) { (void)instance;(void)id;(void)type;(void)buffer;(void)requested;return 0; }
 void tud_hid_set_report_cb(uint8_t instance,uint8_t id,hid_report_type_t type,uint8_t const *buffer,uint16_t size) { (void)instance;(void)id;if(type==HID_REPORT_TYPE_OUTPUT && size==64) hid_receive(buffer); }
 void tud_mount_cb(void) { usb_configured=1; }

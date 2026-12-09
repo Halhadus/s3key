@@ -2,7 +2,7 @@
 
 ## Presence and verification
 
-A fresh BOOT press supplies user presence (UP); a successful client-entered PIN supplies user verification (UV). PIN/UV protocols 1 and 2 are supported. Protocol 2 separates HMAC and AES keys through HKDF and uses a fresh AES-CBC IV. The default minimum PIN length is four Unicode code points, with at most 63 encoded UTF-8 bytes. Invalid UTF-8, malformed padding and embedded data after the PIN terminator are rejected.
+A fresh BOOT press or capacitive touch supplies user presence (UP); a successful client-entered PIN supplies user verification (UV). Both presence inputs must first be released. PIN/UV protocols 1 and 2 are supported. Protocol 2 separates HMAC and AES keys through HKDF and uses a fresh AES-CBC IV. The default minimum PIN length is four Unicode code points, with at most 63 encoded UTF-8 bytes. Invalid UTF-8, malformed padding and embedded data after the PIN terminator are rejected.
 
 ## Retries and tokens
 

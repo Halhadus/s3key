@@ -11,7 +11,7 @@ ESP32-S3 ROM authenticates the RSA-PSS-3072 ESP-IDF bootloader, which authentica
 | KEY2 / KEY3 | Read/write-protected XTS-AES-256 key halves |
 | KEY4 / KEY5 | Write-protected current/standby RSA-3072 public-key digests |
 
-`tools/keys.py` creates the ES256 update-owner key and two distinct RSA-3072 signing keys. Bootloader and application images carry both RSA signatures. First secured boot establishes both digests and revokes the unused third digest slot. Revocation is permanent; at least one trusted signer must remain unrevoked.
+`tools/keys.py` creates the ES256 update-owner key and two distinct RSA-3072 signing keys as encrypted PKCS#8 files. Bootloader and application images carry both RSA signatures. First secured boot establishes both digests and revokes the unused third digest slot. Revocation is permanent; at least one trusted signer must remain unrevoked.
 
 `tools/provision.py prepare --device-id DEVICE` creates per-device HMAC roots and a 64-byte XTS key. Back up that directory and the signing keys before programming. The programming commands reject missing, malformed or unprotected key files and retain Espressif's irreversible confirmation.
 
@@ -29,7 +29,7 @@ Physical recovery accepts RSA-signed images encrypted with the device backup key
 
 The SAR entropy source feeds HMAC-DRBG-SHA-256. Repetition/population checks and reseeding failures block signing and key generation. KEY0-derived authenticated encryption seals the storage master. Crypto validation and buffer/register cleanup are specified in [crypto services](docs/crypto.md).
 
-PIN tokens enforce permissions, lifetime and RP binding. Operations requiring presence need a fresh button release/press. Reset invalidates credential/PIN state while preserving hardware trust.
+PIN tokens enforce permissions, lifetime and RP binding. Operations requiring presence need both inputs released followed by a fresh button press or capacitive touch. Reset invalidates credential/PIN state while preserving hardware trust.
 
 Credential handles and master sealing use AES-256-CCM. FIDO journal records and sector headers carry device-bound HMAC-SHA-256 tags truncated to 128 bits. CRC and publication markers detect corruption and incomplete writes. Physical replay of a previously valid Flash snapshot is not prevented. Attestation uses local keys and self-signed certificates. Exportable credentials include their derived preview-signing authority.
 

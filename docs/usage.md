@@ -28,7 +28,7 @@ Set or change the standard CTAP PIN:
 
 The default minimum is four Unicode code points, and the maximum is 63 UTF-8 bytes. Retry and token rules are in [PIN policy](pin-policy.md).
 
-Register S3Key through a relying party's security-key or passkey settings. Press the configured presence button when requested; a button already held is not approval. A PIN provides UV when the client or policy requires it. Resident credentials support account discovery; nonresident credentials require the relying party to retain the credential ID. Supported credential algorithms are ES256, Ed25519 and ES384.
+Register S3Key through a relying party's security-key or passkey settings. Press the configured presence button or touch the capacitive pad when requested; release both inputs first. An input already held is not approval. A PIN provides UV when the client or policy requires it. Resident credentials support account discovery; nonresident credentials require the relying party to retain the credential ID. Supported credential algorithms are ES256, Ed25519 and ES384.
 
 LED states are listed in [hardware](hardware.md#button-and-led-behavior).
 

@@ -31,7 +31,7 @@ workspace/env/python/bin/python tools/keys.py
 workspace/env/python/bin/python tools/build.py
 ```
 
-Setup installs ESP-IDF v5.5.6 at the pinned commit and the ESP32-S3 tools under the workspace. The build tool prepares the SDK environment and verifies the resulting configuration and image size. `tools/keys.py` creates missing update-owner, current Secure Boot and standby Secure Boot keys; existing private files are validated and retained.
+Setup installs ESP-IDF v5.5.6 at the pinned commit and the ESP32-S3 tools under the workspace. The build tool prepares the SDK environment and verifies the resulting configuration and image size. `tools/keys.py` creates missing update-owner, current Secure Boot and standby Secure Boot keys as encrypted PKCS#8 files; existing private files are validated and retained.
 
 The image is `workspace/build/firmware/s3key.bin`. The build directory also contains the bootloader, partition table, initial OTA data and SDK-generated `flash_args`. Native USB requires GPIO19/20 wiring. Verify Flash/PSRAM mode, presence GPIO and LED settings against [hardware](hardware.md).
 

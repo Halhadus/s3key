@@ -5,3 +5,7 @@ void board_led_presence(int waiting);
 void board_led_wink(void);
 void board_led_poll(void);
 int user_presence_hold(unsigned timeout_ms,unsigned hold_ms);
+enum { BOARD_PRESENCE_BUTTON=1,BOARD_PRESENCE_TOUCH=2,BOARD_PRESENCE_EXCLUDED=4,BOARD_PRESENCE_INVALID=8 };
+unsigned board_presence_inputs(void);
+int board_touch_init(void);
+int board_touch_read(void);

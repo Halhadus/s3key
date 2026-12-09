@@ -32,7 +32,9 @@ def encrypt_copy(data,xts,address,key=None):
     tool=sdk_tool('espsecure.py')
     with tempfile.TemporaryDirectory(prefix='recovery-',dir=WORKSPACE/'env/tmp') as temporary:
         source=Path(temporary)/'input.bin';source.write_bytes(data);cipher=Path(temporary)/'cipher.bin';plain=Path(temporary)/'roundtrip.bin'
-        if key:subprocess.run([tool,'verify_signature','--version','2','--keyfile',str(key),str(source)],check=True)
+        if key:
+            from cryptography.hazmat.primitives import serialization
+            public=Path(temporary)/'public.pem';public.write_bytes(key.public_bytes(serialization.Encoding.PEM,serialization.PublicFormat.SubjectPublicKeyInfo));subprocess.run([tool,'verify_signature','--version','2','--keyfile',str(public),str(source)],check=True)
         subprocess.run([tool,'encrypt_flash_data','--aes_xts','--keyfile',str(xts),'--address',hex(address),'--output',str(cipher),str(source)],check=True)
         subprocess.run([tool,'decrypt_flash_data','--aes_xts','--keyfile',str(xts),'--address',hex(address),'--output',str(plain),str(cipher)],check=True)
         if plain.read_bytes()!=data:raise ValueError('Flash-encryption round-trip failed')
@@ -48,7 +50,7 @@ def prepare(device_id,image,key,output=None,*,address=0):
     digest=hashlib.sha256(data).hexdigest()
     output=(output or WORKSPACE/'packages'/device_id/(('bootloader' if not address else 'application-'+hex(address))+'-'+digest[:12]+'.xts.bin')).resolve()
     if not output.is_relative_to((WORKSPACE/'packages').resolve()):raise ValueError('Recovery output must be under workspace/packages')
-    encrypted=encrypt_copy(data,folder/'flash-xts.bin',address,key)
+    encrypted=encrypt_copy(data,folder/'flash-xts.bin',address,signing.public_key())
     if len(encrypted)!=len(data):raise ValueError('Unexpected encrypted image size')
     output.parent.mkdir(parents=True,exist_ok=True)
     if output.exists():

@@ -2,7 +2,7 @@
 
 S3Key is USB security-key firmware for ESP32-S3FH4R2, with FIDO2/U2F, OpenPGP, PIV and OATH applications. It supports passkeys, PIN verification, credential management, encrypted credential archives and owner-signed firmware updates. The application is written in C and uses ESP-IDF and TinyUSB.
 
-The device exposes FIDO over USB HID and CCID, and OpenPGP/PIV/OATH over CCID. A GPIO button supplies user presence, and a client-entered PIN supplies user verification. Wi-Fi, Bluetooth, network services, TLS, CDC, mass storage and debug consoles are disabled.
+The device exposes FIDO over USB HID and CCID, and OpenPGP/PIV/OATH over CCID. A GPIO button or [capacitive touch input](docs/capacitive-touch.md) supplies user presence, and a client-entered PIN supplies user verification. Wi-Fi, Bluetooth, network services, TLS, CDC, mass storage and debug consoles are disabled.
 
 `./s3key gui` opens the [desktop manager](docs/usage.md#graphical-manager) for device status, PINs, credentials, application operations and signed updates.
 
@@ -39,7 +39,7 @@ Development checks are described in [testing](docs/testing.md); target emulation
 
 ## PIN, presence and extensions
 
-PIN/UV protocols 1 and 2 provide permission-scoped tokens, RP binding, retry limits and configurable PIN policy. Presence requires a fresh button release/press. See [PIN policy](docs/pin-policy.md) for verification and reset rules.
+PIN/UV protocols 1 and 2 provide permission-scoped tokens, RP binding, retry limits and configurable PIN policy. Presence requires released inputs followed by a fresh press or touch. See [PIN policy](docs/pin-policy.md) for verification and reset rules.
 
 Extensions include `credProtect`, `credBlob`, `hmac-secret`, `hmac-secret-mc`, Large Blobs, encrypted management metadata, `thirdPartyPayment` and [preview signing](docs/signing.md). The [capability reference](docs/capabilities.md) lists limits and interfaces.
 

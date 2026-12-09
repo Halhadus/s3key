@@ -21,13 +21,12 @@ Target builds pin ESP-IDF v5.5.6, commit `880a203ae603d08a94d06aa01e0d6761958e5e
 | Output within `workspace/build/firmware` | Contents |
 | --- | --- |
 | `s3key.elf`, `s3key.map` | Linked firmware and memory/symbol placement |
-| `s3key-unsigned.bin` | ESP application before its image signature |
 | `s3key.bin` | Signed ESP application image |
-| `bootloader/bootloader.bin` | SDK bootloader with the provisioning guard |
+| `bootloader/bootloader.bin` | Signed SDK bootloader with the provisioning guard |
 | `partition_table/partition-table.bin` | Compiled Flash layout |
 | `ota_data_initial.bin`, `flash_args` | SDK installation data/arguments |
 | `sdkconfig` | Resolved configuration |
-| `generated/` | Public owner-key header and signing defaults |
+| `generated/` | Public owner-key header |
 
 `tools/verify_build.py` checks target/Flash settings, required crypto/security options, forbidden radio/network components, retained crypto API symbols and the application slot limit. See [device validation](device-validation.md) for hardware acceptance checks.
 

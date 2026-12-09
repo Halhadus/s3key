@@ -3,6 +3,14 @@ config S3KEY_PRESENCE_GPIO
     int "User presence button GPIO (active low)"
     range 0 48
     default 0
+config S3KEY_TOUCH_GPIO
+    int "Capacitive user presence GPIO"
+    range 1 14
+    default 4
+config S3KEY_TOUCH_THRESHOLD_PERCENT
+    int "Capacitive activation threshold (% of baseline)"
+    range 1 50
+    default 5
 config S3KEY_SECOND_BUTTON_GPIO
     int "Second recovery button GPIO (-1 disables chord)"
     range -1 48
