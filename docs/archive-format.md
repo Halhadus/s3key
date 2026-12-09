@@ -5,7 +5,6 @@ Archives are canonical CBOR files containing `{1: headerBytes, 2: records}`. `he
 | Header key | Value |
 | --- | --- |
 | 1 | `S3KA` |
-| 2 | Format `1` |
 | 3 | 16-byte random Argon2id salt |
 | 4 | 9-byte random nonce prefix |
 | 5 | KDF parameters `{1: 65536, 2: 3, 3: 4}`: KiB, iterations, lanes |

@@ -13,11 +13,11 @@ int crypto_fault;
 static struct tc_hmac_prng_struct drbg;
 static unsigned generated;
 static int entropy(uint8_t seed[48]) {
-    static uint32_t previous;static unsigned have_previous;uint8_t raw[192];unsigned ones=0;esp_fill_random(raw,sizeof(raw));
+    static uint32_t previous;static unsigned have_previous;uint8_t raw[192];unsigned ones=0;bootloader_random_enable();esp_fill_random(raw,sizeof(raw));bootloader_random_disable();
     for(unsigned i=0;i<sizeof(raw);i+=4) { uint32_t v=le32(raw+i);if((have_previous && v==previous) || !v || v==UINT32_MAX) { wipe(raw,sizeof(raw));return 0; }previous=v;have_previous=1;ones+=__builtin_popcount(v); }
     int ok=ones>512 && ones<1024;if(ok) { uint8_t h[32];hash256(raw,128,seed);hash256(raw+128,64,h);memcpy(seed+32,h,16);wipe(h,32); }wipe(raw,sizeof(raw));return ok && !crypto_fault;
 }
-int crypto_init(void) { uint8_t seed[48];bootloader_random_enable();int ok=entropy(seed) && tc_hmac_prng_init(&drbg,(const uint8_t *)"S3Key-DRBG-v1",13) && tc_hmac_prng_reseed(&drbg,seed,sizeof(seed),0,0) && !crypto_fault;wipe(seed,sizeof(seed));crypto_fault=!ok;if(!ok) wipe(&drbg,sizeof(drbg));return ok; }
+int crypto_init(void) { uint8_t seed[48];int ok=entropy(seed) && tc_hmac_prng_init(&drbg,(const uint8_t *)"S3Key-DRBG-v1",13) && tc_hmac_prng_reseed(&drbg,seed,sizeof(seed),0,0) && !crypto_fault;wipe(seed,sizeof(seed));crypto_fault=!ok;if(!ok) wipe(&drbg,sizeof(drbg));return ok; }
 int random_bytes(void *p,unsigned n) {
     if(!n || n>65535 || crypto_fault) { if(p) wipe(p,n);return 0; }if(generated+n>=4096 || !generated) { uint8_t seed[48];int ok=entropy(seed) && tc_hmac_prng_reseed(&drbg,seed,48,0,0);wipe(seed,48);generated=0;if(!ok) crypto_fault=1; }
     if(crypto_fault || tc_hmac_prng_generate(p,n,&drbg)!=1 || crypto_fault) { crypto_fault=1;wipe(p,n);wipe(&drbg,sizeof(drbg));return 0; }generated+=n;return 1;

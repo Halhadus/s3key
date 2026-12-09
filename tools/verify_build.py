@@ -19,6 +19,7 @@ def verify(folder,signing_keys=None):
         if line.startswith('CONFIG_') and '=' in line:k,v=line.split('=',1);config[k]=v
     required={'MBEDTLS_TLS_DISABLED':'y','MBEDTLS_HKDF_C':'y','MBEDTLS_GCM_C':'y','MBEDTLS_DES_C':'y','MBEDTLS_INTERNAL_MEM_ALLOC':'y',**{('MBEDTLS_ECP_DP_'+n+'_ENABLED'):'y' for n in ('SECP256R1','SECP256K1','SECP384R1','SECP521R1','BP256R1','BP384R1','BP512R1')},'IDF_TARGET':'"esp32s3"','ESPTOOLPY_FLASHSIZE_4MB':'y','SPIRAM':'y','MBEDTLS_HARDWARE_AES':'y','MBEDTLS_HARDWARE_SHA':'y','MBEDTLS_HARDWARE_MPI':'y','MBEDTLS_CCM_C':'y','MBEDTLS_SHA512_C':'y','ESP_SYSTEM_MEMPROT_FEATURE':'y','ESP_SYSTEM_MEMPROT_FEATURE_LOCK':'y','COMPILER_STACK_CHECK_MODE_STRONG':'y','BOOTLOADER_APP_ROLLBACK_ENABLE':'y','SECURE_SIGNED_ON_UPDATE':'y'}
     required.update({'SECURE_BOOT_V2_ENABLED':'y','SECURE_FLASH_ENC_ENABLED':'y','SECURE_FLASH_ENCRYPTION_AES256':'y','SECURE_FLASH_ENCRYPTION_MODE_RELEASE':'y','SECURE_ENABLE_SECURE_ROM_DL_MODE':'y','ESPTOOLPY_FLASHMODE_DIO':'y','PARTITION_TABLE_OFFSET':'0xf000'})
+    required.update({'PM_ENABLE':'y','FREERTOS_USE_TICKLESS_IDLE':'y','FREERTOS_HZ':'100'})
     for name,value in required.items():
         if config.get('CONFIG_'+name)!=value:raise RuntimeError('Required build policy missing: '+name+'='+value)
     forbidden=['SECURE_BOOT_BUILD_SIGNED_BINARIES','ESP_WIFI_ENABLED','BT_ENABLED','SECURE_BOOT_ALLOW_JTAG','SECURE_BOOT_ENABLE_AGGRESSIVE_KEY_REVOKE','SECURE_DISABLE_ROM_DL_MODE','BOOTLOADER_APP_ANTI_ROLLBACK','SECURE_BOOT_ALLOW_UNUSED_DIGEST_SLOTS','SECURE_BOOT_V2_ALLOW_EFUSE_RD_DIS','SECURE_BOOT_ALLOW_ROM_BASIC','SECURE_BOOT_SKIP_VALIDATE_IN_DEEP_SLEEP','BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP','BOOTLOADER_SKIP_VALIDATE_ON_POWER_ON','BOOTLOADER_SKIP_VALIDATE_ALWAYS']
@@ -28,7 +29,7 @@ def verify(folder,signing_keys=None):
     if any(n in components for n in ('esp_wifi','bt','esp_http_server','esp_https_ota','mqtt','lwip')):raise RuntimeError('Unexpected radio/network component')
     compiler=Path(desc['c_compiler']);nm=compiler.with_name(compiler.name.removesuffix('gcc')+'nm');symbols={line.split()[-1] for line in subprocess.check_output([str(nm),str(folder/'s3key.elf')],text=True).splitlines() if line.split()}
     api=('s3_rsa_generate','s3_rsa_import','s3_rsa_signature','s3_rsa_decipher','s3_ec_generate','s3_ec_sign','s3_ecdh','s3_x25519','s3_aes','s3_cmac','s3_gcm','s3_des3','s3_hkdf','s3_pbkdf2','s3_sha512_t','s3_ds_sign_sha256','crypto_extended_selftest')
-    missing=set(api)-symbols
+    missing=set((*api,'power_init','power_poll','power_health','transport_wait','board_touch_begin','board_touch_end'))-symbols
     if missing:raise RuntimeError('Local crypto API missing from target ELF: '+', '.join(sorted(missing)))
     boot_desc=json.loads((folder/'bootloader/project_description.json').read_text());boot_nm=Path(boot_desc['c_compiler']).with_name(Path(boot_desc['c_compiler']).name.removesuffix('gcc')+'nm');boot_symbols=subprocess.check_output([str(boot_nm),str(folder/'bootloader/bootloader.elf')],text=True)
     if ' T bootloader_after_init' not in boot_symbols:raise RuntimeError('Missing pre-provisioning bootloader guard')

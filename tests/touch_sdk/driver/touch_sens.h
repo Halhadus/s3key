@@ -29,5 +29,6 @@ int touch_sensor_disable(touch_sensor_handle_t);
 int touch_sensor_reconfig_channel(touch_channel_handle_t,const touch_channel_config_t *);
 int touch_sensor_register_callbacks(touch_sensor_handle_t,const touch_event_callbacks_t *,void *);
 int touch_sensor_start_continuous_scanning(touch_sensor_handle_t);
+int touch_sensor_stop_continuous_scanning(touch_sensor_handle_t);
 int touch_sensor_del_channel(touch_channel_handle_t);
 int touch_sensor_del_controller(touch_sensor_handle_t);

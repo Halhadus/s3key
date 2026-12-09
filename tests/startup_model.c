@@ -27,6 +27,14 @@ void platform_crypto_cleanup(void) {}
 void usb_init_key(void) { counts[0]++;if(phase==3) { recovery_mode=1;boot_status=4; } }
 void usb_poll_key(void) { counts[1]++; }
 void update_tick(void) {}
+unsigned update_next_ms(void) { return UINT32_MAX; }
+unsigned transport_next_ms(void) { return UINT32_MAX; }
+unsigned ccid_next_ms(void) { return UINT32_MAX; }
+unsigned board_led_next_ms(void) { return UINT32_MAX; }
+int power_init(void) { return phase!=10; }
+void power_poll(void) {}
+unsigned power_next_ms(void) { return 5000; }
+void transport_wait(unsigned timeout) { vTaskDelay(timeout?timeout:1); }
 void board_led_poll(void) {}
 int transport_mounted(void) { return phase!=4; }
 const esp_partition_t *esp_ota_get_running_partition(void) { return &partition; }

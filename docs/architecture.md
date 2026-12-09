@@ -37,7 +37,7 @@ The firmware is a C application using ESP-IDF startup, FreeRTOS and hardware dri
 | Large Blob bank 1 | 0x3b8000 | 32 KiB |
 | Application objects | 0x3c0000 | 256 KiB |
 
-Layout 1 is defined by `firmware/layout.h` and `partitions.csv`. Build verification checks source constants and the compiled table. The encrypted `credentials` partition contains the journal and both Blob banks. The encrypted `objects` partition stores OpenPGP/PIV/OATH keys, certificates, PIN verifiers and counters; FIDO operations and reset cannot write it. Application OTA preserves both data partitions.
+The Flash layout is defined by `firmware/layout.h` and `partitions.csv`. Build verification checks source constants and the compiled table. The encrypted `credentials` partition contains the journal and both Blob banks. The encrypted `objects` partition stores OpenPGP/PIV/OATH keys, certificates, PIN verifiers and counters; FIDO operations and reset cannot write it. Application OTA preserves both data partitions.
 
 Protocol secrets, task buffers and Mbed TLS allocations use internal memory. Flash/PSRAM encryption is enabled.
 
@@ -49,7 +49,7 @@ Only one request owns the authenticator at a time. [USB transport arbitration](u
 
 PIN tokens carry permissions, lifetime and optional RP binding. Management/assertion continuations expire and are invalidated by incompatible requests. A disconnect after publication can leave a committed operation without a host acknowledgment.
 
-The main loop services transport, update deadlines, button state and LED output. Watchdog, stack protection and memory protection are enabled through SDK configuration. The radio stacks, network services and unrelated USB classes are excluded.
+The main task waits for USB events and pending deadlines. CPU frequency and thermal limits are described in [power management](power-management.md). Watchdog, stack protection and memory protection are enabled through SDK configuration. The radio stacks, network services and unrelated USB classes are excluded.
 
 ## Credential representation
 
@@ -63,7 +63,7 @@ Device-bound credentials use persistent counter leases. Leases avoid a Flash com
 
 Journal records contain a 16-byte metadata header, a separate 16-byte publication marker, a payload padded to 16-byte Flash units and a 16-byte HMAC-SHA-256 tag. The tag authenticates the complete metadata header and unpadded payload. Its key is derived by KEY0 upstream HMAC over `S3Key-journal-auth-v3`. The marker must match the metadata header's complement and is written last, so readers ignore incomplete publication. CRC supplies an additional corruption check.
 
-Sector headers also carry a 16-byte HMAC tag binding their format, generation and replaced sector generation. Sector initialization writes the tag before its publication header. Garbage collection authenticates copied records and publishes a replacement before erasing the source. The Flash adapter checks raw erased units before encrypted writes and never overwrites a programmed 16-byte unit. Raw-erased ranges are treated as erased rather than as decrypted garbage.
+Sector headers also carry a 16-byte HMAC tag binding their generation and replaced sector generation. Sector initialization writes the tag before its publication header. Garbage collection authenticates copied records and publishes a replacement before erasing the source. The Flash adapter checks raw erased units before encrypted writes and never overwrites a programmed 16-byte unit. Raw-erased ranges are treated as erased rather than as decrypted garbage.
 
 Large Blob input is staged in RAM and checked for continuity/integrity before any bank erase. Identical arrays reuse the published bank without writing it again. Changed arrays are written to the inactive bank and verified before a journal publication selects them. An incomplete transfer leaves the published bank available without erasing the inactive one. Archive import uses a transaction boundary so unpublished imported credentials are discarded on abort or reboot. [Archive format](archive-format.md) specifies the wire representation.
 

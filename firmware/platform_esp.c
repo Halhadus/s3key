@@ -3,6 +3,7 @@
 #include "smartcard.h"
 #include "transport.h"
 #include "board.h"
+#include "power.h"
 #include "esp_task_wdt.h"
 #include "sdkconfig.h"
 #include "driver/gpio.h"
@@ -47,7 +48,7 @@ int flash_write_safe(unsigned a,const void *input,unsigned n) {
     }wipe(block,sizeof(block));return 1;
 }
 int hardware_aes128(const uint8_t key[16],const uint8_t in[16],uint8_t out[16]) { uint8_t iv[16]={0};return aes_cbc_key(1,key,128,iv,in,16,out); }
-unsigned hardware_health(uint8_t *out) { unsigned v[]={0x334b5953,1,FIRMWARE_VERSION,boot_status,!!crypto_fault,!!storage_ok,esp_secure_boot_enabled(),esp_flash_encryption_enabled(),esp_efuse_read_field_bit(ESP_EFUSE_DIS_USB_JTAG),esp_efuse_read_field_bit(ESP_EFUSE_DIS_PAD_JTAG),heap_caps_get_total_size(MALLOC_CAP_SPIRAM),heap_caps_get_free_size(MALLOC_CAP_INTERNAL),FIDO_SLOTS,credential_count(),storage_free_bytes(),esp_efuse_read_field_bit(ESP_EFUSE_DIS_USB_SERIAL_JTAG_DOWNLOAD_MODE) && esp_efuse_read_field_bit(ESP_EFUSE_DIS_USB_OTG_DOWNLOAD_MODE)};for(unsigned i=0;i<16;i++) putle32(out+4*i,v[i]);return sizeof(v); }
+unsigned hardware_health(uint8_t *out) { unsigned v[]={0x334b5953,FIRMWARE_VERSION,boot_status,!!crypto_fault,!!storage_ok,esp_secure_boot_enabled(),esp_flash_encryption_enabled(),esp_efuse_read_field_bit(ESP_EFUSE_DIS_USB_JTAG),esp_efuse_read_field_bit(ESP_EFUSE_DIS_PAD_JTAG),heap_caps_get_total_size(MALLOC_CAP_SPIRAM),heap_caps_get_free_size(MALLOC_CAP_INTERNAL),FIDO_SLOTS,credential_count(),storage_free_bytes(),esp_efuse_read_field_bit(ESP_EFUSE_DIS_USB_SERIAL_JTAG_DOWNLOAD_MODE) && esp_efuse_read_field_bit(ESP_EFUSE_DIS_USB_OTG_DOWNLOAD_MODE)};for(unsigned i=0;i<15;i++) putle32(out+4*i,v[i]);return sizeof(v)+power_health(out+sizeof(v)); }
 void board_reboot(void) { vTaskDelay(pdMS_TO_TICKS(100));esp_restart(); }
 int platform_init(void) {
     if(CONFIG_S3KEY_TOUCH_GPIO<1 || CONFIG_S3KEY_TOUCH_GPIO>14 || CONFIG_S3KEY_TOUCH_GPIO==CONFIG_S3KEY_PRESENCE_GPIO || CONFIG_S3KEY_TOUCH_GPIO==CONFIG_S3KEY_SECOND_BUTTON_GPIO || CONFIG_S3KEY_TOUCH_GPIO==CONFIG_S3KEY_RGB_GPIO) return 0;

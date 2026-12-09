@@ -16,6 +16,7 @@ class CardStorageTests(unittest.TestCase):
         buffers=[ctypes.create_string_buffer(value) if value is not None else None for key,value in changes];rows=(Change*len(changes))(*(Change(key,ctypes.cast(buffer,ctypes.c_void_p) if buffer is not None else None,len(value) if value is not None else 0) for (key,value),buffer in zip(changes,buffers)));return self.lib.object_update(rows,len(rows))
     def test_blank_and_populated_probe_never_write_flash(self):
         image=self.image();self.assertEqual(self.lib.objects_probe(),1);self.assertEqual(self.image(),image);self.assertEqual(self.lib.objects_ready(),0);self.assertEqual(self.lib.objects_init(),1);self.assertEqual(self.lib.object_put(0x03001000,b'value',5),1);image=self.image();self.assertEqual(self.lib.objects_probe(),1);self.assertEqual(self.image(),image);self.assertEqual(self.lib.objects_ready(),0);self.assertEqual(self.lib.objects_init(),1)
+        self.assertEqual(image[8:12],bytes(4))
     def test_probe_rejects_invalid_authenticated_record(self):
         self.assertEqual(self.lib.objects_init(),1);self.assertEqual(self.lib.object_put(0x03001000,b'value',5),1);self.lib.model_card_corrupt(160);image=self.image();self.assertEqual(self.lib.objects_probe(),0);self.assertEqual(self.image(),image);self.assertEqual(self.lib.objects_ready(),0)
     def test_pin_verifier_matches_independent_pbkdf2(self):

@@ -17,7 +17,7 @@ def safe_path(root,name):
 
 def apply(repo,package,check=False):
     repo=Path(repo).resolve();package=Path(package).resolve();manifest=json.loads((package/'manifest.json').read_text())
-    if manifest.get('format')!=1 or not (repo/'firmware/key.h').is_file() or not (repo/'tools/config.py').is_file():raise ValueError('Expected an S3Key source checkout and format-1 package')
+    if not isinstance(manifest,dict) or not {'files'}<=set(manifest)<= {'files','remove'} or not isinstance(manifest['files'],list) or not isinstance(manifest.get('remove',[]),list) or not (repo/'firmware/key.h').is_file() or not (repo/'tools/config.py').is_file():raise ValueError('Expected an S3Key source checkout and source package')
     changes=[];seen=set()
     for row in manifest['files']:
         name=row['path']

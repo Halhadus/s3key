@@ -21,6 +21,7 @@ class ArchiveFormatTests(unittest.TestCase):
         item={**self.item(),'credential_id':archive.b64(bytes(1023)),'rp_id':'x'*253,'user_handle':archive.b64(bytes(64)),'user_name':'é'*32,'display_name':'d'*64,'rp_name':'r'*64,'hmac_credentials':archive.b64(bytes(64)),'large_blob_key':archive.b64(bytes(32)),'cred_blob':archive.b64(bytes(64)),'cred_protect':3,'payments':True};row=archive.from_json(item);archive.validate_records([row]);self.assertEqual(archive.from_json(archive.to_json(row)),row)
     def test_headers_reject_boolean_aliases_and_malformed_shapes(self):
         h=archive.header(1)
+        self.assertEqual(set(h),{1,3,4,5,6,7})
         for bad in ([],{**h,1:'OTHER'},{**h,2:True},{**h,6:True},{**h,6:0},{**h,6:1089},{**h,4:b'x'},{**h,5:[]},{**h,5:{True:65536,2:3,3:4}}):
             with self.assertRaises(ValueError):archive.validate_header(bad)
         with tempfile.TemporaryDirectory() as folder:

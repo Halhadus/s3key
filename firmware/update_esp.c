@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Owner authorization precedes OTA erase. */
 #include "key.h"
 #include "transport.h"
+#include "power.h"
 #include "owner_key.h"
 #include "sdkconfig.h"
 #include "esp_ota_ops.h"
@@ -14,6 +15,7 @@ static uint8_t expected[32];
 static mbedtls_sha256_context digest;
 static int parse_version(const char *s,uint32_t *version) { uint32_t value=0;for(unsigned part=0;part<3;part++) { unsigned n=0;if(*s<'0' || *s>'9') return 0;do { n=n*10+(*s++-'0');if(n>255) return 0; }while(*s>='0' && *s<='9');value=(value<<8)|n;if(part<2) { if(*s++!='.') return 0; }else if(*s) return 0; }*version=value;return 1; }
 static void abort_update(void) { if(active) esp_ota_abort(handle);active=ready=restart_pending=0;offset=0;mbedtls_sha256_free(&digest);wipe(expected,32); }
+unsigned update_next_ms(void) { uint32_t now=ticks();unsigned wait=active?deadline_ms(now,updated_at,30001):UINT32_MAX;if(restart_pending) { unsigned restart=deadline_ms(now,restart_at,500);if(restart<wait) wait=restart; }return wait; }
 void update_tick(void) { if(active && (uint32_t)(ticks()-updated_at)>30000) abort_update();if(restart_pending && (uint32_t)(ticks()-restart_at)>=500) { restart_pending=0;board_reboot(); } }
 unsigned update_request(const uint8_t *p,unsigned n,uint8_t *out) {
     out[0]=1;if(!n || n>MAX_MSG) return 1;update_tick();unsigned op=*p++;n--;

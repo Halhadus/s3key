@@ -25,6 +25,8 @@ class TransportTests(unittest.TestCase):
     def test_sequence_error_and_receive_timeout(self):
         frames=self.frames(self.cid,0x81,bytes(100));self.lib.hid_receive(frames[0]);bad=bytearray(frames[1]);bad[4]=1;self.lib.hid_receive(bytes(bad));self.assertEqual(self.packets()[-1][4],0xbf);self.assertEqual(self.packets()[-1][7],4)
         self.lib.model_clear();self.lib.hid_receive(frames[0]);self.lib.model_advance(751);self.lib.hid_poll();self.assertEqual(self.packets()[-1][7],5)
+    def test_idle_wait_tracks_partial_message_deadline(self):
+        self.assertEqual(ctypes.c_uint(self.lib.transport_next_ms()).value,0xffffffff);self.lib.hid_receive(self.frames(self.cid,0x81,bytes(100))[0]);self.assertEqual(self.lib.transport_next_ms(),751);self.lib.model_advance(750);self.assertEqual(self.lib.transport_next_ms(),1);self.lib.model_advance(1);self.assertEqual(self.lib.transport_next_ms(),0);self.lib.hid_poll();self.assertEqual(ctypes.c_uint(self.lib.transport_next_ms()).value,0xffffffff)
     def test_cancel_and_keepalive_during_execution(self):
         self.lib.model_cancel(self.cid);self.send(self.cid,0x90,b'\xfe');self.assertEqual(self.packets()[-1][7],0x2d)
         self.lib.model_clear();self.send(self.cid,0x90,b'\xfe');self.assertTrue(any(p[4]==0xbb and p[7]==1 for p in self.packets()))

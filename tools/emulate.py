@@ -64,7 +64,7 @@ def prepare(device='zero-mini'):
         path=folder/name
         if path.exists() and path.read_bytes()!=data:raise ValueError('Virtual fixture changed: '+str(path))
         if not path.exists():private_write(path,data)
-    metadata={'format':1,'board':BOARD,'qemu':QEMU_VERSION,'qemu_sha256':sha(rt['qemu'].read_bytes()),'sdk_commit':IDF_COMMIT,'virtual_clock':'icount shift=2,sleep=off','register_resets':RESET_REGISTERS,'rom_sha256':sha(rt['rom'].read_bytes()),'rom_symbols_sha256':sha(rt['symbols'].read_bytes()),'images':{name:sha(data) for name,data in images.items()},'build':str(build),'identity':str(identity)}
+    metadata={'board':BOARD,'qemu':QEMU_VERSION,'qemu_sha256':sha(rt['qemu'].read_bytes()),'sdk_commit':IDF_COMMIT,'virtual_clock':'icount shift=2,sleep=off','register_resets':RESET_REGISTERS,'rom_sha256':sha(rt['rom'].read_bytes()),'rom_symbols_sha256':sha(rt['symbols'].read_bytes()),'images':{name:sha(data) for name,data in images.items()},'build':str(build),'identity':str(identity)}
     private_write(folder/'device.json',(json.dumps(metadata,indent=2)+'\n').encode());return folder,rt
 class Machine:
     def __init__(self,folder,rt,download=False):self.folder=Path(folder);self.rt=rt;self.download=download;self.process=None

@@ -28,9 +28,9 @@ def save(path,data):
     path=Path(path);fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
     with os.fdopen(fd,'wb') as f:f.write(data);f.flush();os.fsync(f.fileno())
 def header(count):
-    h={1:MAGIC,2:1,3:os.urandom(16),4:os.urandom(9),5:{1:65536,2:3,3:4},6:count,7:'argon2id'};validate_header(h);return h
+    h={1:MAGIC,3:os.urandom(16),4:os.urandom(9),5:{1:65536,2:3,3:4},6:count,7:'argon2id'};validate_header(h);return h
 def validate_header(h):
-    if not isinstance(h,dict) or any(type(k) is not int for k in h) or set(h)!={1,2,3,4,5,6,7} or h[1]!=MAGIC or type(h[2]) is not int or h[2]!=1 or h[7]!='argon2id' or not isinstance(h[3],bytes) or len(h[3])!=16 or not isinstance(h[4],bytes) or len(h[4])!=9 or type(h[6]) is not int or not 0<h[6]<=1088:raise ValueError('Unsupported archive header')
+    if not isinstance(h,dict) or any(type(k) is not int for k in h) or set(h)!={1,3,4,5,6,7} or h[1]!=MAGIC or h[7]!='argon2id' or not isinstance(h[3],bytes) or len(h[3])!=16 or not isinstance(h[4],bytes) or len(h[4])!=9 or type(h[6]) is not int or not 0<h[6]<=1088:raise ValueError('Unsupported archive header')
     if not isinstance(h[5],dict) or any(type(k) is not int or type(v) is not int for k,v in h[5].items()) or h[5]!={1:65536,2:3,3:4}:raise ValueError('Unsupported KDF profile')
 def key_for(h,password):
     validate_header(h)

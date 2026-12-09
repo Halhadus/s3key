@@ -54,6 +54,7 @@ The boot chain uses Secure Boot V2, XTS-AES-256 Flash/PSRAM encryption, eFuse HM
 ## Documentation
 
 - [Installation](docs/installation.md), [usage](docs/usage.md), [hardware](docs/hardware.md) and [workspace](docs/workspace.md).
+- [Power management](docs/power-management.md), temperature monitoring and USB suspend behavior.
 - [Architecture](docs/architecture.md), [USB transports](docs/usb.md), [capabilities](docs/capabilities.md), [smart-card applications](docs/smartcard-applications.md).
 - [Crypto services](docs/crypto.md), [signing](docs/signing.md), [PIN policy](docs/pin-policy.md) and [archive format](docs/archive-format.md).
 - [Updates](docs/updates.md), [recovery](docs/recovery.md), [security](SECURITY.md) and [device validation](docs/device-validation.md).

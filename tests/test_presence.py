@@ -10,7 +10,7 @@ class PresenceTests(unittest.TestCase):
         for at,state in events:self.lib.model_presence_event(at,state)
         if cancel is not None:self.lib.model_presence_cancel(cancel)
         if unmount is not None:self.lib.model_presence_unmount(unmount)
-        result=self.lib.user_presence_hold(timeout,hold);self.assertEqual(self.lib.model_presence_waiting(),0);self.assertGreater(self.lib.model_presence_polls(),0);return result
+        result=self.lib.user_presence_hold(timeout,hold);self.assertEqual(self.lib.model_presence_waiting(),0);self.assertEqual(self.lib.model_presence_touch_running(),0);self.assertGreater(self.lib.model_presence_polls(),0);return result
     def test_button_touch_and_both_have_the_same_presence_effect(self):
         for state in (1,2,3):
             with self.subTest(state=state):self.assertEqual(self.run_presence([(0,0),(50,state)]),1)
@@ -32,6 +32,9 @@ class PresenceTests(unittest.TestCase):
         self.assertEqual(self.run_presence([(0,0),(50,2),(60,8),(100,2)]),0)
         self.assertEqual(self.run_presence([(0,0),(50,2),(60,8),(100,2),(200,0),(250,1)]),1);self.assertGreaterEqual(self.lib.model_presence_elapsed(),274)
     def test_presence_deadlines_work_across_tick_wrap(self):self.assertEqual(self.run_presence([(0,0),(50,2)],base=0xfffffff0),1)
+    def test_presence_debounce_with_ten_millisecond_rtos_ticks(self):
+        for state in (1,2):
+            self.lib.model_presence_reset(0);self.lib.model_presence_quantum(10);self.lib.model_presence_event(50,state);self.assertEqual(self.lib.user_presence_hold(1000,25),1);self.assertGreaterEqual(self.lib.model_presence_elapsed(),75);self.assertEqual(self.lib.model_presence_touch_running(),0)
 class TouchDriverTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -40,26 +43,26 @@ class TouchDriverTests(unittest.TestCase):
             target=out/('libtouch-'+str(gpio)+'.so');subprocess.run(['cc','-std=c11','-DHOST_TEST','-DCONFIG_S3KEY_TOUCH_GPIO='+str(gpio),'-shared','-fPIC','-Wl,-Bsymbolic','-fsanitize=undefined','-I'+str(ROOT/'tests/touch_sdk'),'-I'+str(ROOT/'firmware'),str(ROOT/'tests/touch_model.c'),'-o',str(target)],check=True);cls.libs.append((gpio,ctypes.CDLL(str(target))))
     def test_gpio_selection_baseline_threshold_and_measurement_freshness(self):
         for gpio,lib in self.libs:
-            lib.model_touch_reset(0,10000);self.assertEqual(lib.board_touch_init(),1);self.assertEqual(lib.model_touch_channel(),gpio);self.assertEqual(lib.model_touch_threshold(),500);self.assertEqual(lib.board_touch_read(),-1)
+            lib.model_touch_reset(0,10000);self.assertEqual(lib.board_touch_init(),1);self.assertEqual(lib.board_touch_begin(),1);self.assertEqual(lib.model_touch_channel(),gpio);self.assertEqual(lib.model_touch_threshold(),500);self.assertEqual(lib.board_touch_read(),-1)
             for _ in range(8):lib.model_touch_scan(0)
             self.assertEqual(lib.board_touch_read(),0);lib.model_touch_scan(1<<gpio);self.assertEqual(lib.board_touch_read(),1);lib.model_touch_advance(101);self.assertEqual(lib.board_touch_read(),-1)
     def test_driver_setup_failure_never_supplies_presence(self):
         _,lib=self.libs[0]
-        for failure in range(1,14):
+        for failure in range(1,16):
             with self.subTest(failure=failure):lib.model_touch_reset(failure,10000);self.assertEqual(lib.board_touch_init(),0);self.assertEqual(lib.board_touch_read(),-1)
     def test_invalid_baseline_and_measurement_timeout_fail_closed(self):
         _,lib=self.libs[0]
         for baseline in (0,0x3fffff,0xffffffff):lib.model_touch_reset(0,ctypes.c_uint32(baseline));self.assertEqual(lib.board_touch_init(),0)
-        lib.model_touch_reset(0,10000);self.assertEqual(lib.board_touch_init(),1)
+        lib.model_touch_reset(0,10000);self.assertEqual(lib.board_touch_init(),1);self.assertEqual(lib.board_touch_begin(),1)
         for _ in range(8):lib.model_touch_scan(1<<4)
         self.assertEqual(lib.board_touch_read(),1);lib.model_touch_timeout();lib.model_touch_scan(1<<4);self.assertEqual(lib.board_touch_read(),-1)
     def test_sample_age_works_across_tick_wrap(self):
-        _,lib=self.libs[0];lib.model_touch_reset(0,10000);self.assertEqual(lib.board_touch_init(),1);lib.model_touch_advance(ctypes.c_uint32(0xfffffff0))
+        _,lib=self.libs[0];lib.model_touch_reset(0,10000);self.assertEqual(lib.board_touch_init(),1);self.assertEqual(lib.board_touch_begin(),1);lib.model_touch_advance(ctypes.c_uint32(0xfffffff0))
         for _ in range(8):lib.model_touch_scan(0)
         lib.model_touch_advance(30);self.assertEqual(lib.board_touch_read(),0)
     def test_timeout_recovers_only_after_eight_fresh_released_scans(self):
         for gpio,lib in self.libs:
-            lib.model_touch_reset(0,10000);self.assertEqual(lib.board_touch_init(),1)
+            lib.model_touch_reset(0,10000);self.assertEqual(lib.board_touch_init(),1);self.assertEqual(lib.board_touch_begin(),1)
             for _ in range(8):lib.model_touch_scan(0)
             lib.model_touch_scan(1<<gpio);self.assertEqual(lib.board_touch_read(),1);lib.model_touch_timeout();self.assertEqual(lib.board_touch_read(),-1)
             for _ in range(20):lib.model_touch_advance(10);lib.model_touch_scan(1<<gpio);self.assertEqual(lib.board_touch_read(),-1)
@@ -69,7 +72,7 @@ class TouchDriverTests(unittest.TestCase):
         _,lib=self.libs[0]
         for interruption in ('press','gap','timeout','scan_then_timeout'):
             with self.subTest(interruption=interruption):
-                lib.model_touch_reset(0,10000);self.assertEqual(lib.board_touch_init(),1)
+                lib.model_touch_reset(0,10000);self.assertEqual(lib.board_touch_init(),1);self.assertEqual(lib.board_touch_begin(),1)
                 for _ in range(8):lib.model_touch_scan(0)
                 lib.model_touch_timeout()
                 for _ in range(7):lib.model_touch_advance(10);lib.model_touch_scan(0)
@@ -81,10 +84,17 @@ class TouchDriverTests(unittest.TestCase):
                 for _ in range(7):lib.model_touch_advance(10);lib.model_touch_scan(0);self.assertEqual(lib.board_touch_read(),-1)
                 lib.model_touch_advance(10);lib.model_touch_scan(0);self.assertEqual(lib.board_touch_read(),0)
     def test_repeated_timeout_recovery_survives_tick_wrap(self):
-        _,lib=self.libs[0];lib.model_touch_reset(0,10000);self.assertEqual(lib.board_touch_init(),1);lib.model_touch_advance(ctypes.c_uint32(0xfffffff0))
+        _,lib=self.libs[0];lib.model_touch_reset(0,10000);self.assertEqual(lib.board_touch_init(),1);self.assertEqual(lib.board_touch_begin(),1);lib.model_touch_advance(ctypes.c_uint32(0xfffffff0))
         for _ in range(8):lib.model_touch_scan(0)
         for _ in range(10):
             lib.model_touch_timeout()
             for _ in range(8):lib.model_touch_advance(10);lib.model_touch_scan(0)
             self.assertEqual(lib.board_touch_read(),0);lib.model_touch_scan(1<<4);self.assertEqual(lib.board_touch_read(),1)
+    def test_idle_stops_fast_scans_and_new_request_preserves_threshold(self):
+        _,lib=self.libs[0];lib.model_touch_reset(0,10000);self.assertEqual(lib.board_touch_init(),1);self.assertEqual(lib.model_touch_starts(),0);self.assertEqual(lib.model_touch_running(),0);initial=lib.model_touch_oneshots();lib.board_touch_idle();self.assertEqual(lib.model_touch_oneshots(),initial+1)
+        self.assertEqual(lib.board_touch_begin(),1);lib.board_touch_idle();self.assertEqual(lib.model_touch_oneshots(),initial+1)
+        for _ in range(8):lib.model_touch_scan(1<<4)
+        self.assertEqual(lib.board_touch_read(),1);lib.board_touch_end();self.assertEqual(lib.model_touch_running(),0);self.assertEqual(lib.board_touch_read(),-1);self.assertEqual(lib.board_touch_begin(),1);self.assertEqual(lib.model_touch_threshold(),500);self.assertEqual(lib.board_touch_read(),-1)
+        for _ in range(8):lib.model_touch_scan(1<<4)
+        self.assertEqual(lib.board_touch_read(),1);lib.board_touch_end()
 if __name__=='__main__':unittest.main()

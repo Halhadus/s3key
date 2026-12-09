@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #pragma once
+unsigned ccid_next_ms(void);
 #include <stdint.h>
 #define CCID_MAX_MSG 8192u
 void smartcard_reset(void);

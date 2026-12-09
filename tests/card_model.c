@@ -20,6 +20,7 @@ unsigned model_card_erase_count(void) { return erase_count; }
 int ccm_bytes(int enc,const uint8_t key[32],const void *nonce,unsigned nn,const void *aad,unsigned an,const void *input,unsigned n,void *out,uint8_t tag[16]) { mbedtls_ccm_context c;mbedtls_ccm_init(&c);int r=mbedtls_ccm_setkey(&c,MBEDTLS_CIPHER_ID_AES,key,256);if(!r) r=enc?mbedtls_ccm_encrypt_and_tag(&c,n,nonce,nn,aad,an,input,out,tag,16):mbedtls_ccm_auth_decrypt(&c,n,nonce,nn,aad,an,input,out,tag,16);mbedtls_ccm_free(&c);if(r) wipe(out,n);return !r; }
 int application_secret_seal(int enc,const uint8_t nonce[16],const uint8_t input[32],uint8_t out[32],uint8_t tag[16]) { uint8_t key[32];memset(key,0x37,32);return ccm_bytes(enc,key,nonce,12,"S3Key-objects-v1",16,input,32,out,tag); }
 uint32_t ticks(void) { return ++now; }
+void transport_wait(unsigned ms) { now+=ms; }
 int operation_cancelled(void) { return cancelled; }
 int operation_commit(void) { return !cancelled; }
 int user_presence(unsigned timeout) { (void)timeout;return allow_presence && !cancelled; }

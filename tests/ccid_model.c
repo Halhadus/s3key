@@ -14,6 +14,7 @@ unsigned model_count(void) { return count; }
 unsigned model_packet(unsigned i,uint8_t *out) { if(i>=count) return 0;memcpy(out,packets[i],lengths[i]);return lengths[i]; }
 void model_clear(void) { count=busy=cancelled=inject=0; }
 void platform_poll(void) { now++;if(inject) { ccid_abort(0,inject-1);inject=0; }ccid_keepalive(); }
+void transport_wait(unsigned ms) { now+=ms; }
 int ccid_send(const uint8_t *p,unsigned n) { if(count>=64) return 0;memcpy(packets[count],p,n);lengths[count++]=n;return 1; }
 int transport_external_begin(void) { cancelled=0;return !busy; }
 void transport_external_end(void) {}

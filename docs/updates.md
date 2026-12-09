@@ -19,8 +19,8 @@ Use the signing workspace that matches the installed device. Build and prepare a
 
 ```sh
 workspace/env/python/bin/python tools/build.py
-workspace/env/python/bin/python tools/update.py workspace/build/firmware/s3key.bin --version 1.0.2 --output workspace/packages/s3key-1.0.2-update.bin
-./s3key update workspace/packages/s3key-1.0.2-update.bin
+workspace/env/python/bin/python tools/update.py workspace/build/firmware/s3key.bin --version 1.0.3 --output workspace/packages/s3key-1.0.3-update.bin
+./s3key update workspace/packages/s3key-1.0.3-update.bin
 ```
 
 The version argument must match the image's embedded release. The build verifies current and standby RSA signatures; the installed device accepts an image authorized by an unrevoked trusted signer and the current application-update owner.

@@ -1,10 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. CCID APDU exchange, one physical slot. */
 #include "key.h"
 #include "ccid.h"
+#include "transport.h"
+#include "power.h"
 static uint8_t receive[CCID_MAX_MSG+64],reply[CCID_MAX_MSG+80],chain[MAX_MSG],apdu_reply[CCID_MAX_MSG+4];
 static unsigned used,expected,pending,executing,powered,selected,chain_size,sequence,aborted,discard,apdu_size,apdu_at,abort_pending,abort_sequence,reset_pending;
 static uint32_t received_at,keepalive_at;
-static int send_wait(const uint8_t *p,unsigned n) { uint32_t start=ticks();do { if(ccid_send(p,n)) return 1;platform_poll(); }while((uint32_t)(ticks()-start)<1000 && usb_configured);return 0; }
+static int send_wait(const uint8_t *p,unsigned n) { uint32_t start=ticks();do { if(ccid_send(p,n)) return 1;platform_poll();transport_wait(10); }while((uint32_t)(ticks()-start)<1000 && usb_configured);return 0; }
+unsigned ccid_next_ms(void) { if(pending) return 0;return used?deadline_ms(ticks(),received_at,1001):UINT32_MAX; }
 void ccid_reset(void) { if(executing) { aborted=reset_pending=1;transport_external_cancel();return; }smartcard_reset();used=expected=pending=powered=selected=chain_size=discard=apdu_size=apdu_at=abort_pending=reset_pending=0;wipe(receive,sizeof(receive));wipe(chain,sizeof(chain));wipe(apdu_reply,sizeof(apdu_reply)); }
 void ccid_abort(unsigned slot,unsigned seq) { if(!slot && executing && seq==sequence) { aborted=1;transport_external_cancel(); } }
 void ccid_receive(const uint8_t *p,unsigned n) { if(executing) { if(n==10 && p[0]==0x72 && !le32(p+1) && !p[5] && p[6]==sequence) { abort_pending=1;abort_sequence=p[6];ccid_abort(0,p[6]); }return; }if(pending || n>64) return;if(discard) { if(n<64) discard=0;return; }if(!used) received_at=ticks();if(n>sizeof(receive)-used) { used=expected=0;discard=n==64;return; }memcpy(receive+used,p,n);used+=n;if(!expected && used>=10) { uint32_t len=le32(receive+1);if(len>CCID_MAX_MSG+32) { used=0;discard=n==64;return; }expected=len+10; }if(expected && used>=expected) { if(used!=expected) { used=expected=0;return; }pending=1; }else if(n<64) used=expected=0; }

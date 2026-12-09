@@ -23,7 +23,7 @@ Root programming/protection, Secure Boot enable, signing-key revocation, encrypt
 
 The application verifies an ES256 owner manifest binding image length, SHA-256 digest and version. SDK image verification checks RSA signing trust before the inactive OTA slot is selected. Through HID, an owner-key replacement requires an image authorized by the installed owner and a trusted RSA signer.
 
-Physical recovery accepts RSA-signed images encrypted with the device backup key; it does not use the application owner manifest. Bootloader replacement uses the signed, host-pre-encrypted [UART procedure](docs/recovery.md). It requires the device's XTS backup and an unrevoked signer. Secure Download permits ciphertext writes without operator authentication, so physical UART access can cause denial of service. The partition layout is fixed by [layout 1](docs/architecture.md#flash-layout).
+Physical recovery accepts RSA-signed images encrypted with the device backup key; it does not use the application owner manifest. Bootloader replacement uses the signed, host-pre-encrypted [UART procedure](docs/recovery.md). It requires the device's XTS backup and an unrevoked signer. Secure Download permits ciphertext writes without operator authentication, so physical UART access can cause denial of service. The partition layout is fixed by [the partition map](docs/architecture.md#flash-layout).
 
 ## Runtime
 

@@ -3,6 +3,7 @@
 #include "transport.h"
 #include "ccid.h"
 #include "board.h"
+#include "power.h"
 uint8_t io[MAX_MSG+80];
 int usb_configured;
 static uint8_t rx[MAX_MSG],response[MAX_MSG+80];
@@ -13,7 +14,7 @@ static unsigned waiting;
 static int known(unsigned cid) { return cid>=first_channel && cid<=last_channel && cid!=UINT32_MAX; }
 static void header(uint8_t b[64],unsigned cid,unsigned cmd,unsigned n) { memset(b,0,64);putbe32(b,cid);b[4]=cmd;b[5]=n>>8;b[6]=n; }
 static void error(unsigned cid,unsigned code) { uint8_t b[64];header(b,cid,0xbf,1);b[7]=code;hid_send(b); }
-static int send_message(unsigned cid,unsigned cmd,const void *data,unsigned n) { const uint8_t *p=data;unsigned pos=0,seq=0;do { uint8_t b[64];unsigned h=pos?5:7;header(b,cid,pos?seq++:cmd,pos?0:n);unsigned z=n-pos;if(z>64-h) z=64-h;memcpy(b+h,p+pos,z);unsigned start=ticks();while(!hid_send(b)) { if((uint32_t)(ticks()-start)>1000 || reset_deferred) return 0;transport_service(); }pos+=z; }while(pos<n);return 1; }
+static int send_message(unsigned cid,unsigned cmd,const void *data,unsigned n) { const uint8_t *p=data;unsigned pos=0,seq=0;do { uint8_t b[64];unsigned h=pos?5:7;header(b,cid,pos?seq++:cmd,pos?0:n);unsigned z=n-pos;if(z>64-h) z=64-h;memcpy(b+h,p+pos,z);unsigned start=ticks();while(!hid_send(b)) { if((uint32_t)(ticks()-start)>1000 || reset_deferred) return 0;transport_wait(10); }pos+=z; }while(pos<n);return 1; }
 void hid_reset(void) { if(executing) { cancelled=reset_deferred=1;return; }first_channel=last_channel+1;active=used=total=pending=resync=waiting=0;session_reset(); }
 int operation_cancelled(void) { return executing && cancelled; }
 int operation_commit(void) { if(executing && !committed) { platform_poll();if(cancelled) return 0;committed=1; }return 1; }
@@ -54,7 +55,12 @@ done:
 #endif
     wipe(rx,sizeof(rx));wipe(response,sizeof(response));executing=waiting=0;if(!resync) active=used=total=0;
 }
-void platform_poll(void) { transport_service();if(executing==2) ccid_keepalive();if(executing==1 && (uint32_t)(ticks()-keepalive_at)>=100 && !reset_deferred) { uint8_t b[64];header(b,active,0xbb,1);b[7]=waiting?2:1;hid_send(b);keepalive_at=ticks(); } }
+unsigned transport_next_ms(void) { if(pending || resync || reset_deferred) return 0;return active?deadline_ms(ticks(),at,751):UINT32_MAX; }
+void platform_poll(void) { transport_service();
+#ifndef HOST_TEST
+power_poll();
+#endif
+if(executing==2) ccid_keepalive();if(executing==1 && (uint32_t)(ticks()-keepalive_at)>=100 && !reset_deferred) { uint8_t b[64];header(b,active,0xbb,1);b[7]=waiting?2:1;hid_send(b);keepalive_at=ticks(); } }
 void usb_poll_key(void) { platform_poll();hid_poll();ccid_poll(); }
 void session_reset(void) { ctap_reset_session(); }
 

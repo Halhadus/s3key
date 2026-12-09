@@ -15,6 +15,7 @@ void model_cancel(unsigned value) { inject_cancel=value; }
 int hid_send(const uint8_t b[64]) { if(count==256) return 0;memcpy(packets[count++],b,64);return 1; }
 int transport_mounted(void) { return 1; }
 void transport_service(void) { if(inject_cancel) { uint8_t b[64]={0};putbe32(b,inject_cancel);b[4]=0x91;inject_cancel=0;hid_receive(b); }now++; }
+void transport_wait(unsigned ms) { now+=ms;transport_service(); }
 void ctap_reset_session(void) {}
 void ctap_channel(unsigned cid) { (void)cid; }
 int storage_load(void) { return 1; }

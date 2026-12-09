@@ -21,6 +21,8 @@ class StorageAuthenticationTests(unittest.TestCase):
         protocol.registration(rk=True);image=self.image();key=hmac.digest(b'G'*32,b'S3Key-journal-auth-v3','sha256');seen=set();count=0
         for sector,at,header,index,payload,tag in records(image):
             if sector not in seen:self.assertEqual(image[sector+16:sector+32],hmac.digest(key,image[sector:sector+16],'sha256')[:16]);seen.add(sector)
+            self.assertEqual(image[sector+12:sector+16],bytes(4))
+            if index==2048:self.assertEqual(payload[436:440],bytes(4))
             self.assertEqual(tag,hmac.digest(key,header+payload,'sha256')[:16]);self.assertEqual(int.from_bytes(header[12:16],'little'),crc(header[4:12]+payload));count+=1
         self.assertGreater(count,2);self.lib.host_reboot();self.assertEqual(self.lib.host_storage_ok(),1);self.assertEqual(self.lib.credential_count(),1)
     def test_unrecognized_store_is_rejected_without_rewriting(self):

@@ -13,7 +13,7 @@ Setup installs pinned Python packages. Test execution uses no network or attache
 
 `--functional` selects protocol flows, independent crypto vectors, storage operations, read-only startup probes and host-tool checks. The complete suite also includes mutation corpora and repeated injected power-cut tests; omit `--functional` to select it.
 
-`workspace/env/python/bin/python tools/static_check.py` checks Python syntax, the shell entrypoint, generated GetInfo and the fixed partition contract, then runs GCC `-fanalyzer` on storage, object/PIN dispatch, sealing, HID/CCID transport and startup units. It requires GCC with analyzer support and does not execute the firmware.
+`workspace/env/python/bin/python tools/static_check.py` checks Python syntax, the shell entrypoint, generated GetInfo and the fixed partition contract, then runs GCC `-fanalyzer` on storage, object/PIN dispatch, sealing, HID/CCID transport, startup, power and presence units. It requires GCC with analyzer support and does not execute the firmware.
 
 ## Coverage
 
@@ -31,6 +31,7 @@ The complete native suite contains the following test areas:
 | ARKG/signing | Independent derivation, raw-digest signatures, nested attestation, tamper rejection and UP/UV policy |
 | HID | Fragmentation, channels, sequence/deadline errors, cancellation, keepalive, WINK and serialization |
 | Presence | Button/touch equivalence, release/debounce/hold timing, cancellation, input exclusion and touch-driver calibration/sample freshness |
+| Power management | CPU frequency limits, temperature sampling/hysteresis, sensor failures, peripheral activity and USB suspend/resume |
 | CCID | Activation/select, short/extended APDUs, command/response chaining, malformed input, busy, abort and time extension |
 | Smart-card applications | OpenPGP/PIV/OATH APDUs, independent signature/key-agreement checks, PIN/management authentication, OATH RFC vectors, object-journal interruption and namespace isolation |
 | Updater | C updater with modeled SDK calls, pre-erase authorization, digest/signature failures, exact descriptor/version matching and trusted downgrade acceptance, reserved-header validation and delayed reboot |

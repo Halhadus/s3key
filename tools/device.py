@@ -22,7 +22,13 @@ def main(argv=None,ask=None,emit=print):
     p=argparse.ArgumentParser();p.add_argument('--path');sub=p.add_subparsers(dest='command',required=True);sub.add_parser('health');sub.add_parser('info');sub.add_parser('reset');sub.add_parser('set-pin');sub.add_parser('change-pin');sub.add_parser('credentials');delete=sub.add_parser('delete');delete.add_argument('credential_id');uv=sub.add_parser('always-uv');uv.add_argument('value',choices=['on','off']);minimum=sub.add_parser('minimum-pin');minimum.add_argument('length',type=int);up=sub.add_parser('update');up.add_argument('bundle',type=Path);a=p.parse_args(argv);device=connect(a.path)
     try:
         if a.command=='health':
-            names=['magic','schema','firmware','boot_status','crypto_fault','storage_ok','secure_boot','flash_encryption','usb_jtag_disabled','pad_jtag_disabled','psram_bytes','free_internal_bytes','resident_slots','resident_used','storage_free_bytes','usb_rom_download_disabled'];emit(dict(zip(names,struct.unpack('<16I',vendor(device,b'\0')))))
+            data=vendor(device,b'\0')
+            if len(data)!=96 or struct.unpack_from('<I',data)[0]!=0x334b5953:raise ValueError('Invalid health response')
+            names=['magic','firmware','boot_status','crypto_fault','storage_ok','secure_boot','flash_encryption','usb_jtag_disabled','pad_jtag_disabled','psram_bytes','free_internal_bytes','resident_slots','resident_used','storage_free_bytes','usb_rom_download_disabled','temperature_c','peak_temperature_c','temperature_valid','thermal_throttled','cpu_min_mhz','cpu_max_mhz','usb_suspended','power_ok','cpu_current_mhz'];values=dict(zip(names,struct.unpack('<15I2i7I',data)))
+            for name in ('temperature_c','peak_temperature_c'):values[name]=None if values[name]==-2147483648 else values[name]/1000
+            for name in ('cpu_min_mhz','cpu_max_mhz','cpu_current_mhz'):
+                if values[name]==0xffffffff:values[name]=None
+            emit(values)
         elif a.command=='update':
             data=a.bundle.read_bytes()
             if len(data)<112 or data[:4]!=b'S3U1' or data[12:16]!=bytes(4) or struct.unpack_from('<I',data,4)[0]!=len(data)-112 or hashlib.sha256(data[112:]).digest()!=data[16:48]:raise ValueError('Invalid bundle')
