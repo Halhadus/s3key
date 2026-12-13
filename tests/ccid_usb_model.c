@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-#include "../firmware/ccid_usb.c"
+#include "../source/ccid_usb.c"
 static uint8_t accepted[64];
 static unsigned accepted_size,busy,write_failure;
 bool tud_mounted(void) { return true; }
@@ -19,3 +19,4 @@ unsigned model_usb_buffer(uint8_t *out) { memcpy(out,bulk_in,sizeof(bulk_in));re
 unsigned model_usb_receive(const uint8_t *p,unsigned n,uint8_t *out) { memcpy(bulk_out,p,n);transfer(0,0x02,XFER_RESULT_SUCCESS,n);memcpy(out,accepted,accepted_size);for(unsigned i=0;i<64;i++) if(bulk_out[i]) return 0;return accepted_size; }
 
 void model_usb_write_failure(void) { write_failure=1; }
+unsigned model_usb_configure(unsigned failure) { uint8_t descriptor[77]={9,4,1,0,2,0x0b};descriptor[9]=54;descriptor[10]=0x21;descriptor[63]=descriptor[70]=7;descriptor[64]=descriptor[71]=TUSB_DESC_ENDPOINT;descriptor[65]=2;descriptor[72]=0x82;init();busy=0;write_failure=failure;return open(0,(const tusb_desc_interface_t *)descriptor,sizeof(descriptor)); }

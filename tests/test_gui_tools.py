@@ -6,14 +6,14 @@ class GuiToolsTests(unittest.TestCase):
     def test_health_temperature_values_and_missing_measurement(self):
         import device,struct
         for temperature,peak,expected in ((31400,42000,(31.4,42.0)),(-2147483648,-2147483648,(None,None))):
-            output=[];data=struct.pack('<15I2i7I',0x334b5953,0x010003,*([0]*13),temperature,peak,1,0,80,240,0,1,160)
+            output=[];data=struct.pack('<15I2i7I',0x334b5953,0x020000,*([0]*13),temperature,peak,1,0,80,240,0,1,160)
             with patch('device.connect') as connection,patch('device.vendor',return_value=data):device.main(['health'],emit=output.append);connection.return_value.close.assert_called_once_with()
             self.assertEqual((output[0]['temperature_c'],output[0]['peak_temperature_c']),expected)
             self.assertEqual(output[0]['cpu_current_mhz'],160)
-            self.assertNotIn('schema',output[0]);self.assertEqual(output[0]['firmware'],0x010003)
+            self.assertNotIn('schema',output[0]);self.assertEqual(output[0]['firmware'],0x020000)
     def test_health_missing_clock_values_remain_unknown(self):
         import device,struct
-        output=[];data=struct.pack('<15I2i7I',0x334b5953,0x010003,*([0]*13),25000,25000,1,0,0xffffffff,0xffffffff,0,0,0xffffffff)
+        output=[];data=struct.pack('<15I2i7I',0x334b5953,0x020000,*([0]*13),25000,25000,1,0,0xffffffff,0xffffffff,0,0,0xffffffff)
         with patch('device.connect'),patch('device.vendor',return_value=data):device.main(['health'],emit=output.append)
         self.assertEqual([output[0][name] for name in ('cpu_min_mhz','cpu_max_mhz','cpu_current_mhz')],[None,None,None]);self.assertEqual(output[0]['power_ok'],0)
     def test_fido_and_reader_selection_are_explicit_arguments(self):

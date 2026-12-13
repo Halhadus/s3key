@@ -3,7 +3,6 @@
 import sys;sys.dont_write_bytecode=True
 import argparse,base64,ctypes,ctypes.util,getpass,hashlib,hmac,json,time
 from pathlib import Path
-from config import WORKSPACE
 AIDS={'openpgp':bytes.fromhex('d27600012401'),'piv':bytes.fromhex('a000000308000010000100'),'oath':bytes.fromhex('a0000005272101')}
 def tlv(tag,value):
     n=len(value)

@@ -40,7 +40,7 @@ class SmartCardTests(unittest.TestCase):
     def object_read(self,key):
         out=ctypes.create_string_buffer(8192);n=ctypes.c_uint();r=self.lib.object_get(key,out,8192,ctypes.byref(n));return r,out.raw[:n.value]
     def test_application_version_responses_match_release(self):
-        version=bytes(map(int,re.search(r'^#define VERSION "([0-9.]+)"$',(ROOT/'firmware/release.h').read_text(),re.M)[1].split('.')))
+        version=bytes(map(int,re.search(r'^#define VERSION "([0-9.]+)"$',(ROOT/'source/release.h').read_text(),re.M)[1].split('.')))
         self.select(PGP);self.assertEqual(self.request(0xf1),version);self.select(PIV);self.assertEqual(self.request(0xfd),version);self.assertEqual(dict(parse(self.select(OATH)))[0x79],version)
     def test_application_selection_and_authorization_do_not_cross(self):
         self.select(PGP);self.verify(0x83,b'12345678');self.select(PIV);self.request(0x47,0,0x9c,tlv(0xac,tlv(0x80,b'\x11')),expected=0x6982);self.select(PGP);self.request(0x47,0x80,0,b'\xb6\0',expected=0x6982)

@@ -5,7 +5,7 @@ from config import BUILD
 class TransportTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        out=BUILD/'host/libtransport.so';subprocess.run(['cc','-std=c11','-DHOST_TEST','-shared','-fPIC','-Wl,-Bsymbolic','-I'+str(ROOT/'firmware'),str(ROOT/'firmware/codec.c'),str(ROOT/'firmware/transport.c'),str(ROOT/'tests/transport_model.c'),'-o',str(out)],check=True);cls.lib=ctypes.CDLL(str(out))
+        out=BUILD/'host/libtransport.so';subprocess.run(['cc','-std=c11','-DHOST_TEST','-shared','-fPIC','-Wl,-Bsymbolic','-I'+str(ROOT/'source'),str(ROOT/'source/codec.c'),str(ROOT/'source/transport.c'),str(ROOT/'tests/transport_model.c'),'-o',str(out)],check=True);cls.lib=ctypes.CDLL(str(out))
     def frames(self,cid,cmd,data=b''):
         result=[struct.pack('>IBH',cid,cmd,len(data))+data[:57]];data=data[57:];seq=0
         while data:result.append(struct.pack('>IB',cid,seq)+data[:59]);data=data[59:];seq+=1
@@ -35,3 +35,17 @@ class TransportTests(unittest.TestCase):
 
     def test_wink_and_cross_transport_serialization(self):
         before=self.lib.model_winks();self.send(self.cid,0x88);self.assertEqual(self.lib.model_winks(),before+1);self.assertEqual(self.packets()[-1][4:7],b'\x88\0\0');self.lib.model_clear();self.assertEqual(self.lib.transport_external_begin(),1);self.send(self.cid,0x81,b'busy');self.assertEqual(self.packets()[-1][7],6);self.lib.transport_external_cancel();self.assertEqual(self.lib.operation_cancelled(),1);self.lib.transport_external_end();self.assertEqual(self.lib.usb_is_executing(),0);self.lib.model_clear();self.lib.hid_receive(self.frames(self.cid,0x81,bytes(100))[0]);self.assertEqual(self.lib.transport_external_begin(),0)
+
+class TransportPowerTests(TransportTests):
+    @classmethod
+    def setUpClass(cls):
+        from config import workspace_init
+        workspace_init();out=BUILD/'host/libtransport-power.so';subprocess.run(['cc','-std=c11','-shared','-fPIC','-Wl,-Bsymbolic','-Wl,--no-undefined','-fsanitize=undefined','-I'+str(ROOT/'source'),str(ROOT/'source/codec.c'),str(ROOT/'source/transport.c'),str(ROOT/'tests/transport_model.c'),'-o',str(out)],check=True);cls.lib=ctypes.CDLL(str(out))
+    def test_status_requests_stay_at_idle_frequency(self):
+        for command,payload in ((0x90,b'\x04'),(0xc0,b'\x00')):
+            self.send(self.cid,command,payload);self.assertEqual(self.lib.model_command_power(),0);self.assertEqual(self.lib.power_is_active(),0)
+    def test_protocol_work_boosts_only_until_request_completion(self):
+        for command,payload in ((0x90,b'\x01'),(0xc0,b'\x01'),(0x83,b'\x00')):
+            self.send(self.cid,command,payload);self.assertEqual(self.lib.model_command_power(),1);self.assertEqual(self.lib.power_is_active(),0)
+    def test_card_ownership_boosts_and_release_restores_idle(self):
+        self.assertEqual(self.lib.transport_external_begin(),1);self.assertEqual(self.lib.power_is_active(),1);self.lib.transport_external_end();self.assertEqual(self.lib.power_is_active(),0)

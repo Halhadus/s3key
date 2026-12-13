@@ -39,12 +39,18 @@ class KeyStoreTests(unittest.TestCase):
             with patch('key_store.getpass.getpass',side_effect=values),self.assertRaises(ValueError):key_store.new_passphrase()
     def test_update_bundle_uses_encrypted_owner_key(self):
         with self.temporary() as directory:
-            root=Path(directory);key=ec.generate_private_key(ec.SECP256R1());private=root/'owner.pem';key_store.create_private(private,key,PASSWORD);image=root/'image.bin';image.write_bytes(b'signed image');output=root/'update.bin'
+            root=Path(directory);key=ec.generate_private_key(ec.SECP256R1());private=root/'owner.pem';key_store.create_private(private,key,PASSWORD);image=root/'image.bin';data=bytearray(8192);data[:4]=bytes.fromhex('e902022f');data[12]=9;data[32:36]=bytes.fromhex('3254cdab');data[48:53]=b'1.0.1';data[80:85]=b's3key';image.write_bytes(data);output=root/'update.bin'
             with patch('sys.argv',['update.py',str(image),'--key',str(private),'--version','1.0.1','--output',str(output)]),patch('key_store.getpass.getpass',return_value=PASSWORD.decode()):update.main()
             self.assertEqual(update.validate(output.read_bytes(),key.public_key()),output.read_bytes())
-    def test_sdk_external_signing_receives_only_public_keys_and_signatures(self):
-        from sdk import sdk_tool
-        try:tool=sdk_tool('espsecure.py')
+    def test_update_descriptor_mismatch_is_rejected_before_passphrase(self):
+        with self.temporary() as directory:
+            root=Path(directory);private=root/'owner.pem';key_store.create_private(private,ec.generate_private_key(ec.SECP256R1()),PASSWORD);image=root/'image.bin';image.write_bytes(bytes(8192));output=root/'update.bin'
+            data=bytearray(8192);data[:4]=bytes.fromhex('e902022f');data[12]=9;data[32:36]=bytes.fromhex('3254cdab');data[48:53]=b'1.0.1';data[80:85]=b's3key';image.write_bytes(data)
+            with patch('sys.argv',['update.py',str(image),'--key',str(private),'--version','2.0.0','--output',str(output)]),patch('key_store.getpass.getpass') as prompt,self.assertRaisesRegex(ValueError,'descriptor'):update.main()
+            prompt.assert_not_called();self.assertFalse(output.exists())
+    def test_external_signing_receives_only_public_keys_and_signatures(self):
+        from toolchain import host_tool
+        try:tool=host_tool('espsecure.py')
         except RuntimeError as error:self.skipTest(str(error))
         with self.temporary() as directory:
             root=Path(directory);signers=[rsa.generate_private_key(public_exponent=65537,key_size=3072) for _ in range(2)];paths=[]

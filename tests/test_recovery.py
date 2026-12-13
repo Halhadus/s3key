@@ -12,7 +12,7 @@ class RecoveryTests(unittest.TestCase):
     def header(self):
         data=bytearray(8192);data[0]=0xe9;data[1]=3;data[2]=2;data[3]=0x2f;data[12]=9;data[32]=0x50;return data
     def config(self,path):
-        path.parent.mkdir(parents=True,exist_ok=True);path.write_text(''.join('CONFIG_'+name+'=y\n' for name in ('SECURE_BOOT_V2_ENABLED','SECURE_FLASH_ENC_ENABLED','SECURE_FLASH_ENCRYPTION_AES256','SECURE_FLASH_ENCRYPTION_MODE_RELEASE','SECURE_ENABLE_SECURE_ROM_DL_MODE'))+'CONFIG_PARTITION_TABLE_OFFSET=0xf000\n')
+        path.parent.mkdir(parents=True,exist_ok=True);path.write_text(''.join('#define CONFIG_'+name+' 1\n' for name in ('SECURE_BOOT_V2_ENABLED','SECURE_FLASH_ENC_ENABLED','SECURE_FLASH_ENCRYPTION_AES256','SECURE_FLASH_ENCRYPTION_MODE_RELEASE','SECURE_ENABLE_SECURE_ROM_DL_MODE'))+'#define CONFIG_PARTITION_TABLE_OFFSET 0xf000\n')
     def test_preparation_is_offline_and_preserves_existing_device_secrets(self):
         with self.temporary() as directory,patch.object(provision,'WORKSPACE',Path(directory)),patch.object(provision,'workspace_init'),patch.object(provision.subprocess,'run') as run:
             with patch('sys.argv',['provision.py','prepare','--device-id','unit-01']):provision.main()
@@ -47,7 +47,7 @@ class RecoveryTests(unittest.TestCase):
     def test_permanently_disabled_uart_or_wrong_layout_rejects_recovery(self):
         with self.temporary() as directory:
             path=Path(directory)/'sdkconfig';self.config(path);good=path.read_text();recovery.security_config(path)
-            for text in (good+'CONFIG_SECURE_DISABLE_ROM_DL_MODE=y\n',good.replace('0xf000','0x8000'),good.replace('CONFIG_SECURE_ENABLE_SECURE_ROM_DL_MODE=y','CONFIG_SECURE_ENABLE_SECURE_ROM_DL_MODE=n')):
+            for text in (good+'#define CONFIG_SECURE_DISABLE_ROM_DL_MODE 1\n',good.replace('0xf000','0x8000'),good.replace('#define CONFIG_SECURE_ENABLE_SECURE_ROM_DL_MODE 1','#define CONFIG_SECURE_ENABLE_SECURE_ROM_DL_MODE 0')):
                 path.write_text(text)
                 with self.assertRaises(ValueError):recovery.security_config(path)
     def test_uart_commands_write_ciphertext_only_without_stub_or_header_patch(self):
@@ -78,7 +78,7 @@ class RecoveryTests(unittest.TestCase):
     def test_signature_failure_never_publishes_ciphertext(self):
         with self.temporary() as directory:
             base,build,image,key=self.fixture(directory)
-            with patch.object(recovery,'WORKSPACE',base),patch.object(provision,'WORKSPACE',base),patch.object(recovery,'BUILD',build),patch.object(recovery,'workspace_init'),patch.object(recovery,'sdk_tool',return_value='/sdk/espsecure.py'),patch.object(recovery.subprocess,'run',side_effect=subprocess.CalledProcessError(1,['verify_signature'])):
+            with patch.object(recovery,'WORKSPACE',base),patch.object(provision,'WORKSPACE',base),patch.object(recovery,'BUILD',build),patch.object(recovery,'workspace_init'),patch.object(recovery,'host_tool',return_value='/sdk/espsecure.py'),patch.object(recovery.subprocess,'run',side_effect=subprocess.CalledProcessError(1,['verify_signature'])):
                 with self.assertRaises(subprocess.CalledProcessError):recovery.prepare('unit-01',image,key)
             self.assertFalse((base/'packages').exists())
     def application(self):
@@ -101,7 +101,34 @@ class RecoveryTests(unittest.TestCase):
         with self.temporary() as directory:
             base,build,image,key=self.fixture(directory);signer=serialization.load_pem_private_key(key.read_bytes(),b'test-private-key-passphrase');image.write_bytes(self.signed(signer,self.application()));calls=[]
             def encrypt(data,xts,address,key=None):calls.append((data,address));return bytes([address//0x10000])*len(data)
-            with patch.object(recovery,'WORKSPACE',base),patch.object(provision,'WORKSPACE',base),patch.object(recovery,'BUILD',build),patch.object(recovery,'workspace_init'),patch.object(recovery,'sdk_tool',return_value='/sdk/espsecure.py'),patch.object(recovery,'encrypt_copy',side_effect=encrypt):images=recovery.prepare_application('unit-01',image,key)
+            with patch.object(recovery,'WORKSPACE',base),patch.object(provision,'WORKSPACE',base),patch.object(recovery,'BUILD',build),patch.object(recovery,'workspace_init'),patch.object(recovery,'host_tool',return_value='/sdk/espsecure.py'),patch.object(recovery,'encrypt_copy',side_effect=encrypt):images=recovery.prepare_application('unit-01',image,key)
             self.assertEqual([address for _,address in calls],[0x20000,0x160000,0x10000]);self.assertEqual(calls[-1][0],b'\xff'*8192)
             for group in images:
                 for address,path in group:self.assertEqual(path.read_bytes(),bytes([address//0x10000])*(8192 if address==0x10000 else len(image.read_bytes())));self.assertEqual(path.stat().st_mode&0o777,0o600)
+    def security(self):return {'chip_id':9,'flags':0x6e5,'flash_crypt_cnt':7,'key_purposes':(8,7,2,3,9,10,12)}
+    def test_write_validates_security_before_any_flash_command_and_stops_on_failure(self):
+        images=[[(0,Path('boot.xts'))],[(0x20000,Path('slot0.xts')),(0x160000,Path('slot1.xts'))],[(0x10000,Path('ota.xts'))]]
+        with patch.object(recovery,'uart_security',return_value=self.security()),patch.object(recovery.subprocess,'run') as run:
+            recovery.write_uart('/tools/esptool.py','/dev/ttyACM0',images);self.assertEqual(run.call_count,3);self.assertEqual([call.args[0][-2] for call in run.call_args_list],['0x0','0x160000','0x10000'])
+        with patch.object(recovery,'uart_security',return_value=self.security()),patch.object(recovery.subprocess,'run',side_effect=subprocess.CalledProcessError(1,['write_flash'])) as run:
+            with self.assertRaises(subprocess.CalledProcessError):recovery.write_uart('/tools/esptool.py','/dev/ttyACM0',images)
+            self.assertEqual(run.call_count,1)
+    def test_write_rejects_incompatible_device_without_flashing(self):
+        for changes in ({'chip_id':0},{'flags':0},{'flags':0x6fd},{'flash_crypt_cnt':1},{'key_purposes':(8,7,2,3,10,9)}):
+            info=self.security()|changes
+            with self.subTest(info=info),patch.object(recovery,'uart_security',return_value=info),patch.object(recovery.subprocess,'run') as run:
+                with self.assertRaises(ValueError):recovery.write_uart('/tools/esptool.py','/dev/ttyACM0',[[(0,Path('boot.xts'))]])
+                run.assert_not_called()
+    def test_cli_combines_bootloader_and_application_after_preparation(self):
+        calls=[]
+        def boot(*args,**kwargs):calls.append('boot');return Path('boot.xts'),'',''
+        def app(*args,**kwargs):calls.append('app');return [[(0x20000,Path('slot0.xts')),(0x160000,Path('slot1.xts'))],[(0x10000,Path('ota.xts'))]]
+        def write(tool,port,images):calls.append('write');self.assertEqual(port,'/dev/ttyACM0');self.assertEqual([address for group in images for address,_ in group],[0,0x20000,0x160000,0x10000])
+        with patch('sys.argv',['recovery.py','--bootloader','--application','--write','--device-id','unit-01','--port','/dev/ttyACM0']),patch.object(recovery,'load_authority') as load,patch.object(recovery,'prepare',side_effect=boot),patch.object(recovery,'prepare_application',side_effect=app),patch.object(recovery,'host_tool',return_value='/tools/esptool.py'),patch.object(recovery,'write_uart',side_effect=write):
+            recovery.main();self.assertEqual(calls,['boot','app','write']);load.assert_called_once()
+    def test_cli_preparation_failure_never_connects_and_default_remains_offline(self):
+        args=['recovery.py','--application','--device-id','unit-01','--port','/dev/ttyACM0']
+        with patch('sys.argv',args),patch.object(recovery,'load_authority'),patch.object(recovery,'prepare_application',return_value=[[(0x20000,Path('app.xts'))]]),patch.object(recovery,'host_tool',return_value='/tools/esptool.py'),patch.object(recovery,'write_uart') as write:recovery.main();write.assert_not_called()
+        with patch('sys.argv',args+['--write']),patch.object(recovery,'load_authority'),patch.object(recovery,'prepare_application',side_effect=ValueError('Invalid image')),patch.object(recovery,'write_uart') as write:
+            with self.assertRaises(ValueError):recovery.main()
+            write.assert_not_called()

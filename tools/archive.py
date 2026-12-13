@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Create, inspect and transfer encrypted S3Key archives."""
 import sys;sys.dont_write_bytecode=True
-import argparse,base64,getpass,hashlib,json,os,sys
+import argparse,base64,getpass,hashlib,json,os
 from pathlib import Path
 import cbor2
 from cryptography.hazmat.primitives import serialization,hashes
@@ -145,7 +145,7 @@ def main(argv=None):
         rows=[from_json(item) for item in source['records']];validate_records(rows);h=header(len(rows));key=key_for(h,password);save(a.output,encode({1:encode(h),2:[seal(h,key,i,encode(row)) for i,row in enumerate(rows)]}));print('Encrypted archive created:',len(rows),'records');return
     if a.action in ('inspect','import'):
         value,h=validate(a.input);key=key_for(h,password);rows=decrypt(value,h,key)
-        if a.action=='inspect':save(a.output,(json.dumps({'records':[to_json(row) for row in rows]},ensure_ascii=False,indent=2)+'\n').encode());print('Private archive contents written with mode 0600');return
+        if a.action=='inspect':save(a.output,(json.dumps({'records':[to_json(row) for row in rows]},ensure_ascii=False,indent=2)+'\n').encode());print('Archive contents written:',a.output);return
     from device import connect
     with connect(a.device) as device:
         if a.action=='info':

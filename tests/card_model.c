@@ -10,7 +10,6 @@ static int remaining=-1,read_error,allow_presence=1,cancelled;
 static uint32_t now;
 int storage_ok=1,application_ready=1,recovery_mode,usb_configured=1;
 unsigned boot_status;
-#include "ccid.h"
 int object_flash_read(unsigned offset,void *out,unsigned n) { if(read_error || offset>OBJECT_SIZE || n>OBJECT_SIZE-offset) return 0;memcpy(out,flash+offset,n);return 1; }
 static int mutate(void) { if(!remaining) return 0;if(remaining>0) remaining--;return 1; }
 int object_flash_write(unsigned offset,const void *input,unsigned n) { if(offset>OBJECT_SIZE || n>OBJECT_SIZE-offset || (offset&15) || (n&15)) return 0;const uint8_t *p=input;for(unsigned at=0;at<n;at+=16) { if(encrypted_blank[(offset+at)/4096] || !mutate()) return 0;for(unsigned i=0;i<16;i++) if(flash[offset+at+i]!=255) return 0;memcpy(flash+offset+at,p+at,16);program_units++; }return 1; }

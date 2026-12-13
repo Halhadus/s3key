@@ -1,6 +1,6 @@
 # S3Key
 
-S3Key is USB security-key firmware for ESP32-S3FH4R2, with FIDO2/U2F, OpenPGP, PIV and OATH applications. It supports passkeys, PIN verification, credential management, encrypted credential archives and owner-signed firmware updates. The application is written in C and uses ESP-IDF and TinyUSB.
+S3Key is USB security-key firmware for ESP32-S3FH4R2, with FIDO2/U2F, OpenPGP, PIV and OATH applications. It supports passkeys, PIN verification, credential management, encrypted credential archives and owner-signed firmware updates. The application is written in C, with local ESP32-S3 runtime, bootloader and USB implementations.
 
 The device exposes FIDO over USB HID and CCID, and OpenPGP/PIV/OATH over CCID. A GPIO button or [capacitive touch input](docs/capacitive-touch.md) supplies user presence, and a client-entered PIN supplies user verification. Wi-Fi, Bluetooth, network services, TLS, CDC, mass storage and debug consoles are disabled.
 
@@ -8,7 +8,7 @@ The device exposes FIDO over USB HID and CCID, and OpenPGP/PIV/OATH over CCID. A
 
 ## Getting started
 
-Install the [host dependencies](docs/installation.md#host-tools), then prepare the SDK, signing keys and firmware:
+Install the [host dependencies](docs/installation.md#host-tools), then prepare the toolchain, signing keys and firmware:
 
 ```sh
 python3 tools/setup_workspace.py
@@ -47,7 +47,7 @@ Extensions include `credProtect`, `credBlob`, `hmac-secret`, `hmac-secret-mc`, L
 
 The fixed 4 MiB [Flash layout](docs/architecture.md#flash-layout) provides A/B application slots and separate FIDO and smart-card storage.
 
-AES-128/256, SHA and supported MPI operations use ESP-IDF hardware backends. Curve arithmetic uses software implementations with applicable MPI/hash acceleration. The local crypto API includes RSA, seven Weierstrass curves, Ed25519, X25519, symmetric modes, HMAC and KDFs. OpenPGP/PIV/OATH use these services through their own PIN, management and presence policies; see [smart-card applications](docs/smartcard-applications.md).
+AES-128/256, SHA and supported MPI operations use local hardware backends. Curve arithmetic uses software implementations with applicable MPI/hash acceleration. The local crypto API includes RSA, seven Weierstrass curves, Ed25519, X25519, symmetric modes, HMAC and KDFs. OpenPGP/PIV/OATH use these services through their own PIN, management and presence policies; see [smart-card applications](docs/smartcard-applications.md).
 
 The boot chain uses Secure Boot V2, XTS-AES-256 Flash/PSRAM encryption, eFuse HMAC, memory/stack protection and debug lockdown. Signed A/B application updates preserve credential state and permit trusted older releases. Initial provisioning permanently establishes device roots and current/standby signing digests; bootloader recovery remains available over secure UART.
 

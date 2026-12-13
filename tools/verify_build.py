@@ -4,33 +4,48 @@ import sys;sys.dont_write_bytecode=True
 import argparse,json,re,subprocess
 from pathlib import Path
 
+def verify_cache_calls(compiler,elf):
+    objdump=compiler.with_name(compiler.name.removesuffix('gcc')+'objdump');output=subprocess.check_output([str(objdump),'-d','-j','.flash.text',str(elf)],text=True)
+    if re.search(r'<s3_bus_(?:enter|leave)(?:[+.$][^>]*)?>',output):raise RuntimeError('Flash code references a cache transition directly')
+
+def verify_diagnostic_code(compiler,elf):
+    objdump=compiler.with_name(compiler.name.removesuffix('gcc')+'objdump');output=subprocess.check_output([str(objdump),'-d','-j','.iram.text',str(elf)],text=True);function='';found=False
+    for line in output.splitlines():
+        label=re.match(r'^[0-9a-f]+ <([^>]+)>:',line)
+        if label:function=label[1].split('$',1)[0].split('.',1)[0];found=found or function=='boot_uart_report'
+        if function=='boot_uart_report' and re.search(r'\b(?:3[c-d]|4[2-3])[0-9a-f]{6}\b',line):raise RuntimeError('Flash reference in IRAM UART reporter: '+line.strip())
+    if not found:raise RuntimeError('Missing IRAM UART reporter')
+
 def verify_release(data):
     from config import ROOT
-    header=(ROOT/'firmware/release.h').read_text();version=re.search(r'^#define VERSION "([0-9]+\.[0-9]+\.[0-9]+)"$',header,re.M);numeric=re.search(r'^#define FIRMWARE_VERSION (0x[0-9a-fA-F]+)$',header,re.M)
+    header=(ROOT/'source/release.h').read_text();version=re.search(r'^#define VERSION "([0-9]+\.[0-9]+\.[0-9]+)"$',header,re.M);numeric=re.search(r'^#define FIRMWARE_VERSION (0x[0-9a-fA-F]+)$',header,re.M)
     if not version or not numeric:raise RuntimeError('Invalid release definitions')
-    parts=list(map(int,version[1].split('.')));cmake=re.search(r'project\(s3key VERSION ([0-9.]+)\)',(ROOT/'CMakeLists.txt').read_text())
+    parts=list(map(int,version[1].split('.')));cmake=re.search(r'project\(s3key VERSION ([0-9.]+)(?: LANGUAGES NONE)?\)',(ROOT/'CMakeLists.txt').read_text())
     if any(part>255 for part in parts) or int(numeric[1],16)!=(parts[0]<<16|parts[1]<<8|parts[2]) or not cmake or cmake[1]!=version[1]:raise RuntimeError('Release macros and CMake version differ')
     if data[48:80].split(b'\0',1)[0]!=version[1].encode() or b'\0' not in data[48:80]:raise RuntimeError('Application descriptor and source release differ')
 def verify(folder,signing_keys=None):
     from layout import verify_source,verify_binary
     verify_source();verify_binary((folder/'partition_table/partition-table.bin').read_bytes())
-    config={}
-    for line in (folder/'sdkconfig').read_text().splitlines():
-        if line.startswith('CONFIG_') and '=' in line:k,v=line.split('=',1);config[k]=v
-    required={'MBEDTLS_TLS_DISABLED':'y','MBEDTLS_HKDF_C':'y','MBEDTLS_GCM_C':'y','MBEDTLS_DES_C':'y','MBEDTLS_INTERNAL_MEM_ALLOC':'y',**{('MBEDTLS_ECP_DP_'+n+'_ENABLED'):'y' for n in ('SECP256R1','SECP256K1','SECP384R1','SECP521R1','BP256R1','BP384R1','BP512R1')},'IDF_TARGET':'"esp32s3"','ESPTOOLPY_FLASHSIZE_4MB':'y','SPIRAM':'y','MBEDTLS_HARDWARE_AES':'y','MBEDTLS_HARDWARE_SHA':'y','MBEDTLS_HARDWARE_MPI':'y','MBEDTLS_CCM_C':'y','MBEDTLS_SHA512_C':'y','ESP_SYSTEM_MEMPROT_FEATURE':'y','ESP_SYSTEM_MEMPROT_FEATURE_LOCK':'y','COMPILER_STACK_CHECK_MODE_STRONG':'y','BOOTLOADER_APP_ROLLBACK_ENABLE':'y','SECURE_SIGNED_ON_UPDATE':'y'}
-    required.update({'SECURE_BOOT_V2_ENABLED':'y','SECURE_FLASH_ENC_ENABLED':'y','SECURE_FLASH_ENCRYPTION_AES256':'y','SECURE_FLASH_ENCRYPTION_MODE_RELEASE':'y','SECURE_ENABLE_SECURE_ROM_DL_MODE':'y','ESPTOOLPY_FLASHMODE_DIO':'y','PARTITION_TABLE_OFFSET':'0xf000'})
-    required.update({'PM_ENABLE':'y','FREERTOS_USE_TICKLESS_IDLE':'y','FREERTOS_HZ':'100'})
-    for name,value in required.items():
-        if config.get('CONFIG_'+name)!=value:raise RuntimeError('Required build policy missing: '+name+'='+value)
-    forbidden=['SECURE_BOOT_BUILD_SIGNED_BINARIES','ESP_WIFI_ENABLED','BT_ENABLED','SECURE_BOOT_ALLOW_JTAG','SECURE_BOOT_ENABLE_AGGRESSIVE_KEY_REVOKE','SECURE_DISABLE_ROM_DL_MODE','BOOTLOADER_APP_ANTI_ROLLBACK','SECURE_BOOT_ALLOW_UNUSED_DIGEST_SLOTS','SECURE_BOOT_V2_ALLOW_EFUSE_RD_DIS','SECURE_BOOT_ALLOW_ROM_BASIC','SECURE_BOOT_SKIP_VALIDATE_IN_DEEP_SLEEP','BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP','BOOTLOADER_SKIP_VALIDATE_ON_POWER_ON','BOOTLOADER_SKIP_VALIDATE_ALWAYS']
-    for name in forbidden:
-        if config.get('CONFIG_'+name)=='y':raise RuntimeError('Forbidden configuration: '+name)
+    from target import sources,API
+    commands=json.loads((folder/'objects/compile_commands.json').read_text())
+    from config import ROOT
+    expected={str(ROOT/p) for p in sources()}
+    if {row['file'] for row in commands}!=expected:raise RuntimeError('Target source manifest differs from compiler inputs')
+    for row in commands:
+        if Path(row['file']).stem in ('usb','usb_device','usb_hid','usb_dwc2','usb_dwc2_common') and '-fno-strict-aliasing' not in row['arguments']:raise RuntimeError('USB code requires -fno-strict-aliasing')
+        for flag in row['arguments']:
+            if flag.startswith('-I') and not Path(flag[2:]).resolve().is_relative_to(ROOT) and not Path(flag[2:]).resolve().is_relative_to(folder):raise RuntimeError('External target include path: '+flag)
+    forbidden=('freertos','pthread','esp_wifi','lwip','esp_http','mqtt')
+    if any(any(name in row['file'].lower() for name in forbidden) for row in commands):raise RuntimeError('Unexpected framework source in target')
     desc=json.loads((folder/'project_description.json').read_text());components=desc.get('build_components',[])
-    if any(n in components for n in ('esp_wifi','bt','esp_http_server','esp_https_ota','mqtt','lwip')):raise RuntimeError('Unexpected radio/network component')
+    if any(n in components for n in ('freertos','pthread','esp_wifi','bt','esp_http_server','esp_https_ota','mqtt','lwip')):raise RuntimeError('Unexpected radio/network component')
     compiler=Path(desc['c_compiler']);nm=compiler.with_name(compiler.name.removesuffix('gcc')+'nm');symbols={line.split()[-1] for line in subprocess.check_output([str(nm),str(folder/'s3key.elf')],text=True).splitlines() if line.split()}
-    api=('s3_rsa_generate','s3_rsa_import','s3_rsa_signature','s3_rsa_decipher','s3_ec_generate','s3_ec_sign','s3_ecdh','s3_x25519','s3_aes','s3_cmac','s3_gcm','s3_des3','s3_hkdf','s3_pbkdf2','s3_sha512_t','s3_ds_sign_sha256','crypto_extended_selftest')
-    missing=set((*api,'power_init','power_poll','power_health','transport_wait','board_touch_begin','board_touch_end'))-symbols
+    missing=set((*API,'crypto_extended_selftest','power_init','power_poll','power_health','transport_wait','touch_begin','touch_end','s3_clock_init','s3_watchdog_init','s3_memory_protect','s3_window_spill'))-symbols
     if missing:raise RuntimeError('Local crypto API missing from target ELF: '+', '.join(sorted(missing)))
+    if any(name.split('$',1)[0].split('.',1)[0] in ('s3_read','s3_write','s3_change') for name in symbols):raise RuntimeError('Target MMIO helpers must be inlined')
+    verify_cache_calls(compiler,folder/'s3key.elf')
+    verify_diagnostic_code(compiler,folder/'s3key.elf')
+    if any(name.startswith(('vTask','xTask','xQueue','esp_pm_')) for name in symbols):raise RuntimeError('Unexpected SDK runtime symbols')
     boot_desc=json.loads((folder/'bootloader/project_description.json').read_text());boot_nm=Path(boot_desc['c_compiler']).with_name(Path(boot_desc['c_compiler']).name.removesuffix('gcc')+'nm');boot_symbols=subprocess.check_output([str(boot_nm),str(folder/'bootloader/bootloader.elf')],text=True)
     if ' T bootloader_after_init' not in boot_symbols:raise RuntimeError('Missing pre-provisioning bootloader guard')
     size=(folder/'s3key.bin').stat().st_size

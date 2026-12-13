@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-#include "key.h"
+#include "authenticator.h"
 #include "ccid.h"
 static uint32_t now;
 static unsigned count,busy,cancelled,inject;

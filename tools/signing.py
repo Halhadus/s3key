@@ -6,7 +6,7 @@ def verify_rsa_signature(data,key):
     from cryptography.exceptions import InvalidSignature
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.asymmetric import padding,utils
-    public=key.public_key();numbers=public.public_numbers();digest=hashlib.sha256(data[:-4096]).digest()
+    public=key.public_key() if hasattr(key,"public_key") else key;numbers=public.public_numbers();digest=hashlib.sha256(data[:-4096]).digest()
     for i in range(3):
         block=data[-4096+1216*i:len(data)-4096+1216*(i+1)]
         if block[:4]!=b'\xe7\x02\x00\x00' or zlib.crc32(block[:1196])!=int.from_bytes(block[1196:1200],'little') or block[4:36]!=digest:continue

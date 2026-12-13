@@ -5,11 +5,11 @@ from cryptography.hazmat.primitives import serialization
 from build_host import ROOT
 from config import BUILD
 from update import bundle
-CURRENT=int(re.search(r'#define FIRMWARE_VERSION (0x[0-9a-fA-F]+)',(ROOT/'firmware/release.h').read_text())[1],16)
+CURRENT=int(re.search(r'#define FIRMWARE_VERSION (0x[0-9a-fA-F]+)',(ROOT/'source/release.h').read_text())[1],16)
 class UpdaterTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        out=BUILD/'host/libupdater.so';subprocess.run(['cc','-std=c11','-DHOST_TEST','-shared','-fPIC','-Wl,-Bsymbolic','-Wno-deprecated-declarations','-I'+str(ROOT/'tests/sdk'),'-I'+str(ROOT/'firmware'),str(ROOT/'firmware/codec.c'),str(ROOT/'firmware/update_esp.c'),str(ROOT/'tests/update_model.c'),'-lcrypto','-o',str(out)],check=True);cls.lib=ctypes.CDLL(str(out))
+        out=BUILD/'host/libupdater.so';subprocess.run(['cc','-std=c11','-DHOST_TEST','-shared','-fPIC','-Wl,-Bsymbolic','-Wno-deprecated-declarations','-I'+str(ROOT/'tests/stubs/platform'),'-I'+str(ROOT/'source'),str(ROOT/'source/codec.c'),str(ROOT/'source/update.c'),str(ROOT/'tests/update_model.c'),'-lcrypto','-o',str(out)],check=True);cls.lib=ctypes.CDLL(str(out))
     def call(self,data):
         out=ctypes.create_string_buffer(128);n=self.lib.update_request(data,len(data),out);return out.raw[:n]
     def setUp(self):

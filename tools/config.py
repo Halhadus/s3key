@@ -5,7 +5,7 @@ ROOT=Path(__file__).resolve().parents[1]
 WORKSPACE=Path(os.environ.get('S3KEY_WORKSPACE',ROOT/'workspace')).expanduser().resolve()
 if WORKSPACE.is_relative_to(ROOT) and not WORKSPACE.is_relative_to(ROOT/'workspace'):raise ValueError('A workspace inside the checkout must be under workspace/; select an external directory otherwise')
 BUILD=WORKSPACE/'build'
-_usb=(ROOT/'firmware/usb_ids.h').read_text()
+_usb=(ROOT/'source/usb_ids.h').read_text()
 USB_VID,USB_PID=(int(re.search(r'^#define '+name+r' (0x[0-9a-fA-F]+)$',_usb,re.M)[1],16) for name in ('S3KEY_USB_VID','S3KEY_USB_PID'))
 def workspace_init():
     for name in ('backups','build','deps','env','keys','packages','reports','state','env/tmp','env/pycache','env/pip-cache'): (WORKSPACE/name).mkdir(parents=True,exist_ok=True)

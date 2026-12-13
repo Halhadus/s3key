@@ -1,6 +1,6 @@
 # USB transports
 
-The USB device exposes two interfaces: CTAPHID and USB CCID, on native ESP32-S3 OTG. HID uses 64-byte reports on endpoints 0x01/0x81. CCID uses bulk endpoints 0x02/0x82, a single permanently present virtual card and extended APDU exchange. VID/PID are `0xcafe:0x2876`, defined in `firmware/usb_ids.h`.
+The USB device exposes two interfaces: CTAPHID and USB CCID, on native ESP32-S3 OTG. HID uses 64-byte reports on endpoints 0x01/0x81. CCID uses bulk endpoints 0x02/0x82, a single permanently present virtual card and extended APDU exchange. VID/PID are `0xcafe:0x2876`, defined in `source/usb_ids.h`.
 
 ## CTAPHID
 

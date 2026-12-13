@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. OpenSSL peer for protocol-level tests. Target math is tested separately. */
-#include "key.h"
+#include "authenticator.h"
 #include <openssl/bn.h>
 #include <openssl/ec.h>
 #include <openssl/ecdsa.h>

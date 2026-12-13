@@ -7,7 +7,7 @@ import device
 from config import ROOT,USB_VID,USB_PID
 class HidDiscoveryTests(unittest.TestCase):
     def test_firmware_report_is_recognized_by_the_pinned_client(self):
-        source=(ROOT/'firmware/usb_esp.c').read_text();report=bytes(ast.literal_eval('['+re.search(r'static const uint8_t report\[\]=\{([^}]+)\}',source)[1]+']'))
+        source=(ROOT/'source/usb_app.c').read_text();report=bytes(ast.literal_eval('['+re.search(r'static const uint8_t report\[\]=\{([^}]+)\}',source)[1]+']'))
         self.assertEqual(parse_report_descriptor(report),(64,64))
     def test_selection_precedes_handshake_and_failed_handshake_closes(self):
         selected=HidDescriptor('/dev/hidraw7',USB_VID,USB_PID,64,64,'S3Key',None);other=HidDescriptor('/dev/hidraw8',1,2,64,64,'Other key',None);connection=Mock()

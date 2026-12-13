@@ -5,7 +5,7 @@ from config import BUILD
 class BootGuardTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        output=BUILD/'host/libbootguard.so';subprocess.run(['cc','-std=c11','-shared','-fPIC','-Wl,-Bsymbolic','-I'+str(ROOT/'tests/sdk'),'-I'+str(ROOT/'firmware'),str(ROOT/'bootloader_components/s3key_guard/guard.c'),str(ROOT/'tests/boot_guard_model.c'),'-o',str(output)],check=True);cls.lib=ctypes.CDLL(str(output))
+        output=BUILD/'host/libbootguard.so';output.parent.mkdir(parents=True,exist_ok=True);subprocess.run(['cc','-DHOST_TEST','-std=c11','-shared','-fPIC','-Wl,-Bsymbolic','-I'+str(ROOT/'tests/stubs/platform'),'-I'+str(ROOT/'source'),str(ROOT/'source/bootloader/guard.c'),str(ROOT/'tests/boot_guard_model.c'),'-o',str(output)],check=True);cls.lib=ctypes.CDLL(str(output))
     def test_missing_purpose_or_protection_stops_before_security_transition(self):
         for block in range(4):
             for check in range(1,5):

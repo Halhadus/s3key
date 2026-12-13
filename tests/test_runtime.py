@@ -8,7 +8,7 @@ from config import BUILD
 from cryptography.hazmat.primitives.ciphers import Cipher,algorithms,modes
 from build_host import ROOT,build
 class RuntimeTests(unittest.TestCase):
-    def test_stack_scrub_preserves_freertos_canary_and_live_stack(self):
+    def test_stack_scrub_preserves_guard_and_live_stack(self):
         lib=ctypes.CDLL(str(build()));lib.stack_clear_range.argtypes=[ctypes.c_void_p,ctypes.c_size_t]
         for used in (0,1,255,256,287,288,289,512,2048,4096):
             memory=ctypes.create_string_buffer(b'A'*4096,4096);address=ctypes.addressof(memory);lib.stack_clear_range(memory,address+used);end=max(32,used-256);expected=b'A'*32+bytes(end-32)+b'A'*(4096-end);self.assertEqual(memory.raw,expected)

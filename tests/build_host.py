@@ -9,10 +9,10 @@ from config import BUILD,workspace_init
 
 def build(sanitize=False,**options):
     if any(options.values()): raise ValueError('Unsupported native build options')
-    workspace_init();out=BUILD/('host-asan' if sanitize else 'host');out.mkdir(exist_ok=True);target=out/'libkey.so';fw=ROOT/'firmware';tp=ROOT/'third_party'
+    workspace_init();out=BUILD/('host-asan' if sanitize else 'host');out.mkdir(exist_ok=True);target=out/'libkey.so';fw=ROOT/'source';tp=ROOT/'third_party'
     flags=['-std=c11','-g','-O1','-Wall','-Wextra','-Wno-misleading-indentation','-Wno-deprecated-declarations','-Wno-unused-variable','-Wno-unused-function','-fPIC','-shared','-fsanitize=address,undefined' if sanitize else '-fsanitize=undefined','-DHOST_TEST','-DBR_LE_UNALIGNED=0','-DBR_BE_UNALIGNED=0','-DMBEDTLS_CONFIG_FILE="mbed_config.h"','-Wl,--wrap=mbedtls_sha256_starts_ret','-Wl,--wrap=mbedtls_sha256_update_ret','-Wl,--wrap=mbedtls_sha256_finish_ret','-Wl,--wrap=hash256','-Wl,--wrap=crypto_ed25519_sign']
     for folder in (fw,ROOT/'tests',tp/'mbedtls/include',tp/'tinycrypt/include',tp/'monocypher',tp/'bearssl',tp/'bearssl/inc'):flags+=['-I'+str(folder)]
-    sources=[fw/(n+'.c') for n in ('codec','sealing','storage','credentials','ctap','u2f','ed25519','sha256_bridge','arkg')]+[ROOT/'tests'/(n+'.c') for n in ('host','reference_crypto','reference_ccm','reference_cipher','reference_service','aes_alt')]
+    sources=[fw/(n+'.c') for n in ('codec','sealing','storage','credentials','ctap','u2f','credential_signing','sha256_bridge','arkg')]+[ROOT/'tests'/(n+'.c') for n in ('host','reference_crypto','reference_ccm','reference_cipher','reference_service','aes_alt')]
     sources += [tp/'monocypher'/(n+'.c') for n in ('monocypher','monocypher-ed25519')]+[tp/'mbedtls/library'/(n+'.c') for n in ('sha256','aes','ccm','constant_time')]+[tp/'tinycrypt/source'/(n+'.c') for n in ('hmac','hmac_prng','utils')]+[tp/'bearssl'/(n+'.c') for n in ('aes_ct','aes_ct_enc','aes_ct_dec','aes_ct_cbcenc','aes_ct_cbcdec')]
     headers=b''.join(p.read_bytes() for folder in (fw,ROOT/'tests',tp) for p in sorted(folder.rglob('*')) if p.suffix in ('.h','.inc'))
     cache=out/'cache';cache.mkdir(exist_ok=True)

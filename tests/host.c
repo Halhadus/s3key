@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Test-only hardware substitution. */
-#include "key.h"
+#include "authenticator.h"
 #include "monocypher-ed25519.h"
 #include "mbedtls/sha256.h"
 #include <openssl/bn.h>
@@ -51,8 +51,8 @@ void platform_poll(void) {
 }
 int operation_cancelled(void) { return 0; }
 int operation_commit(void) { return 1; }
-void usb_init_key(void) {}
-void usb_poll_key(void) {}
+void usb_app_init(void) {}
+void usb_app_poll(void) {}
 int crypto_init(void) { crypto_fault=0;return 1; }
 int random_bytes(void *p,unsigned n) { return RAND_bytes(p,n)==1; }
 static EC_KEY *key_from(const uint8_t *d,const uint8_t *q) {
@@ -101,7 +101,6 @@ int user_presence(unsigned timeout_ms) { (void)timeout_ms;presence_calls++;retur
 void presence_status(int waiting) { (void)waiting; }
 void stack_clear_unused(void) {}
 int hardware_harden(void) { return 1; }
-int hardware_crypto_clear(void) { return 1; }
 int hardware_secure_state(void) { return 1; }
 int hardware_aes128(const uint8_t k[16],const uint8_t in[16],uint8_t out[16]) { uint8_t iv[16]={0};return aes_cbc_key(1,k,128,iv,in,16,out); }
 unsigned hardware_health(uint8_t *out) { memset(out,0,64);return 64; }
@@ -114,4 +113,4 @@ void session_reset(void) { ctap_reset_session(); }
 
 int user_presence_hold(unsigned timeout,unsigned hold) { (void)hold;return user_presence(timeout); }
 
-int esp_hmac_calculate(unsigned key,const void *input,size_t n,uint8_t out[32]) { uint8_t root[32];if(key) return -1;memset(root,0x47,32);hmac256(root,32,input,n,out);wipe(root,32);return 0; }
+int s3_root_hmac(unsigned key,const void *input,size_t n,uint8_t out[32]) { uint8_t root[32];if(key) return 0;memset(root,0x47,32);hmac256(root,32,input,n,out);wipe(root,32);return 1; }

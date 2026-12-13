@@ -5,15 +5,14 @@
 | Path | Contents |
 | --- | --- |
 | `workspace/backups` | Replaced source files and private device/archive backups |
-| `workspace/build/firmware` | SDK configuration, ELF, map and signed images |
+| `workspace/build/firmware` | Board configuration, ELF, map and signed images |
 | `workspace/build/host` | Native protocol, storage and transport test libraries/objects |
 | `workspace/build/host-asan` | AddressSanitizer protocol/storage builds |
 | `workspace/build/crypto` | Native crypto-service test library/objects |
 | `workspace/build/crypto-asan` | AddressSanitizer crypto-service builds |
-| `workspace/deps/esp-idf` | Pinned SDK checkout and submodules |
-| `workspace/deps/idf-tools` | Compiler, SDK tools and SDK Python environments |
+| `workspace/deps/toolchains` | Pinned compiler, debugger and emulator tools |
 | `workspace/env/python` | Project Python environment |
-| `workspace/env/tmp` | Temporary SDK/tool files |
+| `workspace/env/tmp` | Temporary build/tool files |
 | `workspace/env/pycache` | Python bytecode cache |
 | `workspace/env/pip-cache` | Python package cache |
 | `workspace/keys` | Owner and per-device secrets |
@@ -51,12 +50,12 @@ Preserve this workspace when moving the checkout; signing keys and device backup
 | `keys/devices/DEVICE/flash-xts.bin` | Per-device 64-byte XTS key, KEY2/KEY3 and offline UART recovery |
 | Owner-selected DS object path | Encrypted RSA identity parameters prepared by `tools/ds.py` |
 
-`tools/keys.py` creates missing signing keys as encrypted PKCS#8 files and leaves existing files intact. Passphrases must contain at least 12 bytes. Private directories/files use restrictive permissions. The signing keys must match the authorities trusted by the installed firmware and boot chain. Per-device HMAC roots must not be reused between devices. Credential reset does not replace these firmware/hardware trust authorities.
+`tools/keys.py` creates missing signing keys as encrypted PKCS#8 files and leaves existing files intact. Passphrases must contain at least 12 bytes. The signing keys must match the authorities trusted by the installed firmware and boot chain. Per-device HMAC roots must not be reused between devices. Credential reset does not replace these firmware/hardware trust authorities.
 
 Back up private keys and encrypted credential archives separately from source packages. Decrypted archive JSON contains private credentials. Use separate workspaces for disposable test authority and device authority.
 
 ## Build and temporary-file placement
 
-The build tool obtains the SDK environment and sets temporary/cache paths before invoking SDK subprocesses. The resolved `sdkconfig`, generated owner-key header and signed artifacts stay under `build/firmware`.
+Board settings, the generated owner public-key header and signed artifacts stay under `build/firmware`.
 
 Source-package application checks file hashes before replacement and backs up changed source paths under `backups/source-*`. It preserves the workspace and Git index.

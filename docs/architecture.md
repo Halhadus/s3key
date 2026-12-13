@@ -2,7 +2,7 @@
 
 ## Components
 
-The firmware is a C application using ESP-IDF startup, FreeRTOS and hardware drivers. The protocol core is separate from its platform adapters.
+The firmware runs on CPU0 with a local startup, interrupt dispatcher, allocator and event loop. Application, USB and hardware code is in `source/`; the bootloader is in `source/bootloader/`.
 
 | Component | Responsibility |
 | --- | --- |
@@ -11,16 +11,16 @@ The firmware is a C application using ESP-IDF startup, FreeRTOS and hardware dri
 | `credentials.c`, `storage.c` | Authenticated handles, resident records, counters, journal and Large Blobs |
 | `u2f.c` | U2F APDUs and local registration attestation |
 | `transport.c` | CTAPHID framing, channels, cancellation and shared request ownership |
-| `ccid.c`, `ccid_usb.c` | CCID frames, card/APDU state and TinyUSB class integration |
+| `ccid.c`, `ccid_usb.c` | CCID frames, card/APDU state and USB class integration |
 | `smartcard.c`, `openpgp.c`, `piv.c`, `oath.c` | ISO APDU dispatch and application authorization |
 | `objects.c`, `card_keys.c` | Authenticated object journal and application key operations |
-| `usb_esp.c`, `board.c` | USB descriptors/OTG and GPIO/RMT status output |
-| `crypto_esp.c`, `crypto_service.c`, `hardware_crypto.c` | Randomness, crypto APIs and hardware adapters |
-| `ed25519.c`, `monocypher_sha512.c`, `arkg.c` | Ed25519, SHA-512 adapter and ARKG |
+| `usb_app.c`, `led.c` | USB descriptors/OTG and GPIO/RMT status output |
+| `crypto_core.c`, `crypto_service.c`, `crypto_adapters.c` | Randomness, crypto APIs and hardware adapters |
+| `credential_signing.c`, `monocypher_sha512.c`, `arkg.c` | Ed25519, SHA-512 adapter and ARKG |
 | `sealing.c` | KEY0-derived authenticated storage-master sealing |
-| `platform_esp.c`, `main.c`, `selftest.c` | Platform checks, protected storage access, presence and startup |
-| `update_esp.c` | Owner-authorized application OTA |
-| `bootloader_components/s3key_guard` | Protected-root check and USB ROM download lockdown before the SDK security transition |
+| `platform.c`, `main.c`, `selftest.c` | Platform checks, protected storage access, presence and startup |
+| `update.c` | Owner-authorized application OTA |
+| `source/bootloader/guard.c` | Protected-root check and USB ROM download lockdown before first-boot provisioning |
 
 ## Flash layout
 
@@ -37,19 +37,19 @@ The firmware is a C application using ESP-IDF startup, FreeRTOS and hardware dri
 | Large Blob bank 1 | 0x3b8000 | 32 KiB |
 | Application objects | 0x3c0000 | 256 KiB |
 
-The Flash layout is defined by `firmware/layout.h` and `partitions.csv`. Build verification checks source constants and the compiled table. The encrypted `credentials` partition contains the journal and both Blob banks. The encrypted `objects` partition stores OpenPGP/PIV/OATH keys, certificates, PIN verifiers and counters; FIDO operations and reset cannot write it. Application OTA preserves both data partitions.
+The Flash layout is defined by `source/layout.h` and `partitions.csv`. Build verification checks source constants and the compiled table. The bootloader accepts this five-partition layout and selects between the two application slots. The encrypted `credentials` partition contains the journal and both Blob banks. The encrypted `objects` partition stores OpenPGP/PIV/OATH keys, certificates, PIN verifiers and counters; FIDO operations and reset cannot write it. Application OTA preserves both data partitions.
 
-Protocol secrets, task buffers and Mbed TLS allocations use internal memory. Flash/PSRAM encryption is enabled.
+Protocol secrets, request buffers and Mbed TLS allocations use internal memory. Flash/PSRAM encryption is enabled.
 
 ## Request processing
 
-TinyUSB callbacks assemble messages or record cancellation/reset events. The main task dispatches protocol handlers outside those callbacks. Cooperative polls service USB during presence waits, storage operations and crypto work. HID KEEPALIVE distinguishes PROCESSING from UPNEEDED; CCID uses time-extension responses.
+USB callbacks assemble messages or record cancellation/reset events. The event loop dispatches protocol handlers outside those callbacks. Cooperative polls service USB during presence waits, storage operations and crypto work. HID KEEPALIVE distinguishes PROCESSING from UPNEEDED; CCID uses time-extension responses.
 
 Only one request owns the authenticator at a time. [USB transport arbitration](usb.md#request-ownership) serializes HID and CCID access. Disconnect/suspend resets sessions and cancels authorization before an operation's commit boundary.
 
 PIN tokens carry permissions, lifetime and optional RP binding. Management/assertion continuations expire and are invalidated by incompatible requests. A disconnect after publication can leave a committed operation without a host acknowledgment.
 
-The main task waits for USB events and pending deadlines. CPU frequency and thermal limits are described in [power management](power-management.md). Watchdog, stack protection and memory protection are enabled through SDK configuration. The radio stacks, network services and unrelated USB classes are excluded.
+The event loop waits for USB events and pending deadlines. CPU frequency and thermal limits are described in [power management](power-management.md). The runtime configures the watchdog, stack guard and locked memory permissions. The radio stacks, network services and unrelated USB classes are excluded.
 
 ## Credential representation
 
@@ -73,7 +73,7 @@ Startup checks platform/security prerequisites, initializes entropy/DRBG and run
 
 The storage master is sealed using a key derived by KEY0 upstream HMAC. DS uses KEY1's downstream purpose and separately encrypted RSA parameters. These authorities are distinct from the ES256 update-owner key and RSA Secure Boot signer. [Security](../SECURITY.md) defines their allocation and failure boundaries.
 
-Request completion clears crypto peripheral state and scrubs unused task-stack space. [Crypto services](crypto.md#key-validation-and-cleanup) specifies validation and cleanup.
+Request completion clears crypto peripheral state and scrubs unused stack space. [Crypto services](crypto.md#key-validation-and-cleanup) specifies validation and cleanup.
 
 ## Application objects
 

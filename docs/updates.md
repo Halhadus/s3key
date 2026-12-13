@@ -2,7 +2,7 @@
 
 ## Trust and versioning
 
-The updater transfers an application over HID vendor command 0x40 into the inactive ESP-IDF OTA slot. The owner ES256 manifest and the ESP image's RSA-3072 signature are independent checks. ROM-rooted boot authentication remains active for every installed image.
+The updater transfers an application over HID vendor command 0x40 into the inactive application slot. The owner ES256 manifest and the ESP image's RSA-3072 signature are independent checks. ROM-rooted boot authentication remains active for every installed image.
 
 | Authority | Location / purpose |
 | --- | --- |
@@ -19,8 +19,8 @@ Use the signing workspace that matches the installed device. Build and prepare a
 
 ```sh
 workspace/env/python/bin/python tools/build.py
-workspace/env/python/bin/python tools/update.py workspace/build/firmware/s3key.bin --version 1.0.3 --output workspace/packages/s3key-1.0.3-update.bin
-./s3key update workspace/packages/s3key-1.0.3-update.bin
+workspace/env/python/bin/python tools/update.py workspace/build/firmware/s3key.bin --version 2.0.0 --output workspace/packages/s3key-2.0.0-update.bin
+./s3key update workspace/packages/s3key-2.0.0-update.bin
 ```
 
 The version argument must match the image's embedded release. The build verifies current and standby RSA signatures; the installed device accepts an image authorized by an unrevoked trusted signer and the current application-update owner.
@@ -38,7 +38,7 @@ A bundle contains a 112-byte header followed by the exact signed ESP image:
 | Image digest | SHA-256, 32 bytes |
 | Owner signature | ES256 R||S, 64 bytes, over the preceding 48 bytes |
 
-Begin validates the owner signature, bounds and the reserved word before starting an OTA write. Data chunks are ordered and offset-checked; the CLI uses 1920-byte image chunks. Finalize checks complete length/digest, SDK image signature, exact descriptor version and project name before selecting the new slot. Explicit abort and the inactivity timeout release a transfer. A delayed reboot allows acknowledgment to reach the host.
+Begin validates the owner signature, bounds and the reserved word before starting an OTA write. Data chunks are ordered and offset-checked; the CLI uses 1920-byte image chunks. Finalize checks complete length/digest, ROM-verified image signature, exact descriptor version and project name before selecting the new slot. Explicit abort and the inactivity timeout release a transfer. A delayed reboot allows acknowledgment to reach the host.
 
 | Vendor operation | Function |
 | --- | --- |
@@ -53,11 +53,11 @@ Begin validates the owner signature, bounds and the reserved word before startin
 
 A pending candidate checks platform security, crypto self-tests and both data stores before confirmation. Store checks are read-only; blank storage is accepted for first initialization. USB must mount and run for at least two seconds before the candidate is confirmed. FIDO storage is then loaded or initialized, and normal commands are enabled. Object storage opens on the first smart-card request.
 
-Failed startup validation, a reset before confirmation or a candidate that remains unmounted for 30 seconds triggers SDK rollback. Confirmation or storage-initialization errors enter recovery. Store authentication failures never cause an automatic credential reset.
+Failed startup validation, a reset before confirmation or a candidate that remains unmounted for 30 seconds triggers bootloader rollback. Confirmation or storage-initialization errors enter recovery. Store authentication failures never cause an automatic credential reset.
 
 ## Transfer interruption
 
-The transfer writes only the inactive application slot. A partial transfer leaves the candidate unselected; reconnect and resend the bundle from the beginning. If acknowledgment was lost after finalization, inspect GetInfo and health before retrying. Rollback requires a valid trusted image in the previous slot. Data partitions and device roots are preserved.
+The transfer writes only the inactive application slot. A partial transfer leaves the candidate unselected; reconnect and resend the bundle from the beginning. If acknowledgment was lost after finalization, inspect GetInfo and health before retrying. Rollback requires a valid trusted image in the previous slot. When image validation selects the other slot, the bootloader updates OTA selection to match the loaded image. Data partitions and device roots are preserved.
 
 ## Bootloader recovery
 

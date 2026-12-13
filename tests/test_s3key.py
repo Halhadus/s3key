@@ -63,7 +63,7 @@ class S3KeyTests(unittest.TestCase):
     def test_release_descriptor_matches_cmake_and_numeric_version(self):
         import re
         from verify_build import verify_release
-        current=re.search(r'#define VERSION "([^"]+)"',(ROOT/'firmware/release.h').read_text())[1];data=bytearray(128);data[48:80]=current.encode().ljust(32,b'\0');verify_release(data)
+        current=re.search(r'#define VERSION "([^"]+)"',(ROOT/'source/release.h').read_text())[1];data=bytearray(128);data[48:80]=current.encode().ljust(32,b'\0');verify_release(data)
         for value in (b'255.255.255',b'X'*32):
             data[48:80]=value.ljust(32,b'\0')
             with self.assertRaises(RuntimeError):verify_release(data)

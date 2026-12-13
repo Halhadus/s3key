@@ -12,39 +12,39 @@ workspace/env/python/bin/python tools/build.py menuconfig
 workspace/env/python/bin/python tools/build.py size
 ```
 
-Build output is written to `workspace/build/firmware`. The build tool reapplies required security/default settings while preserving compatible GPIO configuration.
+Build output is written to `workspace/build/firmware`. `menuconfig` edits the board GPIO settings.
 
 ## Toolchain and output
 
-Target builds pin ESP-IDF v5.5.6, commit `880a203ae603d08a94d06aa01e0d6761958e5e9e`. Setup verifies the SDK revision, initializes submodules and installs ESP32-S3 tools. Build invocation obtains the SDK environment, sets temporary/cache paths and supplies a generated owner public-key header.
+The target uses the pinned Xtensa compiler in `tools/toolchain.json`. `tools/target.py` compiles project sources and the bootloader, links each image and creates the Flash artifacts. Signing uses the workspace authorities.
 
 | Output within `workspace/build/firmware` | Contents |
 | --- | --- |
 | `s3key.elf`, `s3key.map` | Linked firmware and memory/symbol placement |
 | `s3key.bin` | Signed ESP application image |
-| `bootloader/bootloader.bin` | Signed SDK bootloader with the provisioning guard |
+| `bootloader/bootloader.bin` | Signed bootloader with the provisioning guard |
 | `partition_table/partition-table.bin` | Compiled Flash layout |
-| `ota_data_initial.bin`, `flash_args` | SDK installation data/arguments |
-| `sdkconfig` | Resolved configuration |
+| `ota_data_initial.bin` | Initial A/B selection data |
+| `sdkconfig` | Board GPIO settings |
 | `generated/` | Public owner-key header |
 
-`tools/verify_build.py` checks target/Flash settings, required crypto/security options, forbidden radio/network components, retained crypto API symbols and the application slot limit. See [device validation](device-validation.md) for hardware acceptance checks.
+`tools/verify_build.py` checks the partition table, compile inputs, retained runtime/crypto symbols, image descriptors, signatures and slot limits. See [device validation](device-validation.md) for hardware acceptance checks.
 
-## Dependencies
+## Source layout
 
-Keep protocol logic independent of GPIO, USB controller and Flash drivers. CTAPHID/CCID framing calls shared protocol handlers; TinyUSB callbacks do not run long crypto operations. Keep authorization and storage publication boundaries intact when adding commands.
+Keep protocol logic independent of GPIO, USB controller and Flash drivers. CTAPHID/CCID framing calls shared protocol handlers; USB callbacks do not run long crypto operations. Keep authorization and storage publication boundaries intact when adding commands.
 
-The target uses ESP-IDF's Mbed TLS port. `third_party/mbedtls3` contains the matching source revision for native service tests. The native protocol peer uses Mbed TLS 2/OpenSSL. BearSSL provides constant-time AES-192 blocks, while Monocypher provides Ed25519/X25519 curve arithmetic. Target Ed25519 routes SHA-512 through the SDK adapter. The TinyUSB component contains the device core, HID class, FreeRTOS OSAL and ESP32-S3 DWC2 driver. Vendored sources can be modified locally; retain notices and record changes in [SOURCES.md](../SOURCES.md). SDK and crypto revisions are pinned for reviewed updates.
+Mbed TLS in `third_party/mbedtls3` provides crypto composition, RSA and curve operations. Local adapters supply AES, SHA and MPI acceleration. BearSSL handles AES-192; Monocypher supplies Ed25519/X25519 curve arithmetic. Firmware, USB, runtime and drivers are in `source/`; bootloader sources are in `source/bootloader/`. Hardware headers are in `source/include/`. See [SOURCES.md](../SOURCES.md) for licenses.
 
-`crypto_service.h` and `hardware_crypto.h` define the local service ABI. Linker retention keeps those entry points in the firmware image. Callers are responsible for command, PIN and object authorization.
+`crypto_service.h` and `crypto_adapters.h` define the local service ABI. Linker retention keeps those entry points in the firmware image. Callers are responsible for command, PIN and object authorization.
 
 ## Versions and generated metadata
 
-`firmware/release.h` defines `VERSION` and `FIRMWARE_VERSION`. Build verification requires the CMake project version, release macros and application descriptor to agree. The update manifest version must agree with the image for a firmware release. Numeric versions encode three one-byte semantic components.
+`source/release.h` defines `VERSION` and `FIRMWARE_VERSION`. Build verification requires the CMake project version, release macros and application descriptor to agree. The update manifest version must agree with the image for a firmware release. Numeric versions encode three one-byte semantic components.
 
 Update manifest versions follow [updates](updates.md).
 
-`tools/gen_info.py` generates `firmware/info_data.h` from the implemented capability set:
+`tools/gen_info.py` generates `source/info_data.h` from the implemented capability set:
 
 ```sh
 workspace/env/python/bin/python tools/gen_info.py

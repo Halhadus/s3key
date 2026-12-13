@@ -16,7 +16,7 @@ def generate():
         key=cbor2.dumps(name);assert block.count(key)==1;result+='#define INFO_'+name.upper()+' '+str(block.index(key)+len(key))+'u\n'
     return result
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--check',action='store_true');a=p.parse_args();dest=ROOT/'firmware/info_data.h';data=generate()
+    p=argparse.ArgumentParser();p.add_argument('--check',action='store_true');a=p.parse_args();dest=ROOT/'source/info_data.h';data=generate()
     if a.check:
-        if dest.read_text()!=data:raise SystemExit('Regenerate firmware/info_data.h with tools/gen_info.py')
+        if dest.read_text()!=data:raise SystemExit('Regenerate source/info_data.h with tools/gen_info.py')
     else:dest.write_text(data)

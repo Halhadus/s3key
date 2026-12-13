@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Fixed RFC3610 profile, constant-time BearSSL AES. */
-#include "key.h"
+#include "authenticator.h"
 #include "inner.h"
 typedef struct { uint32_t sk[120];unsigned rounds; } CcmAes;
 static void block(const CcmAes *c,uint8_t b[16]) { uint32_t q[8]={0};for(unsigned i=0;i<4;i++) q[2*i]=le32(b+4*i);br_aes_ct_ortho(q);br_aes_ct_bitslice_encrypt(c->rounds,c->sk,q);br_aes_ct_ortho(q);for(unsigned i=0;i<4;i++) putle32(b+4*i,q[2*i]);wipe(q,sizeof(q)); }

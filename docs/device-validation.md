@@ -31,7 +31,7 @@ The firmware's startup checks cover selected crypto known-answer/signature tests
 
 ## Provisioning sequence
 
-`tools/provision.py plan` describes intended key allocation. `prepare --device-id DEVICE` creates per-device storage/DS roots and a 64-byte XTS key with private permissions; rerunning it preserves existing keys. Make and verify an offline backup before programming the chip. `summary --port PORT` reads eFuses while unrestricted ROM download remains available. Secure Download mode later restricts this inspection to `esptool.py get_security_info`.
+`tools/provision.py plan` describes intended key allocation. `prepare --device-id DEVICE` creates per-device storage/DS roots and a 64-byte XTS key; rerunning it preserves existing keys. Make and verify an offline backup before programming the chip. `summary --port PORT` reads eFuses while unrestricted ROM download remains available. Secure Download mode later restricts this inspection to `esptool.py get_security_info`.
 
 With the device physically in UART ROM download mode, and only after checking that the intended key blocks are blank:
 

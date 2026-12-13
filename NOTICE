@@ -1,1 +1,1 @@
-S3Key includes GPL-3.0-or-later project code and separately licensed third-party components. Original copyright and license notices remain with those components. See SOURCES.md and each component license.
+S3Key includes GPL-3.0-or-later project code, hardware/USB code adapted under Apache-2.0 and MIT, and separately licensed crypto libraries. Original copyright and license notices are retained. See SOURCES.md, licenses/ and the crypto component licenses.

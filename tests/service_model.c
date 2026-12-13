@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Native platform substitutions only. */
-#include "key.h"
+#include "authenticator.h"
 #include "crypto_service.h"
 #include <openssl/rand.h>
 #include <stdlib.h>

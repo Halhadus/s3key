@@ -5,7 +5,7 @@ from config import BUILD
 class CcidTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        out=BUILD/'host/libccid.so';subprocess.run(['cc','-std=c11','-fsanitize=undefined','-DHOST_TEST','-shared','-fPIC','-Wl,-Bsymbolic','-I'+str(ROOT/'firmware'),*[str(ROOT/p) for p in ('firmware/codec.c','firmware/ccid.c','tests/ccid_model.c')],'-o',str(out)],check=True);cls.lib=ctypes.CDLL(str(out))
+        out=BUILD/'host/libccid.so';subprocess.run(['cc','-std=c11','-fsanitize=undefined','-DHOST_TEST','-shared','-fPIC','-Wl,-Bsymbolic','-I'+str(ROOT/'source'),*[str(ROOT/p) for p in ('source/codec.c','source/ccid.c','tests/ccid_model.c')],'-o',str(out)],check=True);cls.lib=ctypes.CDLL(str(out))
     def packets(self):
         result=[]
         for i in range(self.lib.model_count()):

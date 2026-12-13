@@ -38,7 +38,7 @@
 
 #include "mbedtls/platform.h"
 
-#if !defined(MBEDTLS_BIGNUM_ALT)
+
 
 /*
  * Conditionally select an MPI sign in constant time.
@@ -1192,7 +1192,6 @@ int mbedtls_mpi_sub_int(mbedtls_mpi *X, const mbedtls_mpi *A, mbedtls_mpi_sint b
     return mbedtls_mpi_sub_mpi(X, A, &B);
 }
 
-#if !defined(MBEDTLS_MPI_MUL_MPI_ALT)
 /*
  * Baseline multiplication: X = A * B  (HAC 14.12)
  */
@@ -1288,7 +1287,6 @@ int mbedtls_mpi_mul_int(mbedtls_mpi *X, const mbedtls_mpi *A, mbedtls_mpi_uint b
 cleanup:
     return ret;
 }
-#endif
 
 /*
  * Unsigned integer divide - double mbedtls_mpi_uint dividend, u1/u0, and
@@ -1619,14 +1617,6 @@ int mbedtls_mpi_mod_int(mbedtls_mpi_uint *r, const mbedtls_mpi *A, mbedtls_mpi_s
 }
 
 /*
- * MbedTLS has added new software API mbedtls_mpi_exp_mod_optionally_safe().
- * This API handles RSA public operations in non-constant time manner (and hence efficient),
- * but for the hardware MPI case, we fallback to the `mbedtls_mpi_exp_mod()` implementation itself
- * and hence disabling it here.
- */
-#if !defined(MBEDTLS_MPI_EXP_MOD_ALT)
-
-/*
  * Warning! If the parameter E_public has MBEDTLS_MPI_IS_PUBLIC as its value,
  * this function is not constant time with respect to the exponent (parameter E).
  */
@@ -1743,40 +1733,20 @@ cleanup:
 
     return ret;
 }
- 
-/*
-* Sliding-window exponentiation: X = A^E mod N  (HAC 14.85)
-*/
-#if !defined(MBEDTLS_MPI_EXP_MOD_ALT_FALLBACK)
+
 int mbedtls_mpi_exp_mod(mbedtls_mpi *X, const mbedtls_mpi *A,
                         const mbedtls_mpi *E, const mbedtls_mpi *N,
                         mbedtls_mpi *prec_RR)
-#else
-int mbedtls_mpi_exp_mod_soft(mbedtls_mpi *X, const mbedtls_mpi *A,
-                             const mbedtls_mpi *E, const mbedtls_mpi *N,
-                             mbedtls_mpi *prec_RR)
-#endif
 {
     return mbedtls_mpi_exp_mod_optionally_safe(X, A, E, MBEDTLS_MPI_IS_SECRET, N, prec_RR);
 }
-#endif
 
 int mbedtls_mpi_exp_mod_unsafe(mbedtls_mpi *X, const mbedtls_mpi *A,
                                const mbedtls_mpi *E, const mbedtls_mpi *N,
                                mbedtls_mpi *prec_RR)
 {
-
-/*
- * If hardware is enabled, we use MPI crypto layer implementation,
- * else we use mbedtls implementation.
- */
-#if defined(MBEDTLS_MPI_EXP_MOD_ALT)
-    return mbedtls_mpi_exp_mod(X, A, E, N, prec_RR);
-#else
     return mbedtls_mpi_exp_mod_optionally_safe(X, A, E, MBEDTLS_MPI_IS_PUBLIC, N, prec_RR);
-#endif
 }
- 
 
 /* Constant-time GCD and/or modinv with odd modulus and A <= N */
 int mbedtls_mpi_gcd_modinv_odd(mbedtls_mpi *G,
@@ -2089,23 +2059,6 @@ int mbedtls_mpi_inv_mod(mbedtls_mpi *X, const mbedtls_mpi *A, const mbedtls_mpi 
 
 #if defined(MBEDTLS_GENPRIME)
 
-#if defined(MBEDTLS_MPI_PRIME_SIEVE_VARIABLE_TIME)
-/* Use the variable-time trial-division small-factor test from mbedtls 3.6.6
- * instead of the constant-time GCD against the small-primes product.
- *
- * The constant-time GCD always runs (A_limbs + N_limbs) * biL iterations of
- * full-width limb operations and is executed for every prime candidate
- * (hundreds per generated prime), making RSA key generation an order of
- * magnitude slower on 32-bit MCUs. It also runs entirely in software, so on
- * targets where modular exponentiation is offloaded to hardware the CPU is
- * kept busy for seconds without yielding, starving the idle task.
- *
- * The timing side channel closed upstream (variable-latency division leaking
- * candidate-dependent information) requires an attacker able to observe the
- * timing of individual operations during key generation, which is outside
- * the threat model of devices that run no untrusted co-resident code.
- */
-
 /* Gaps between primes, starting at 3. https://oeis.org/A001223 */
 static const unsigned char small_prime_gaps[] = {
     2, 2, 4, 2, 4, 2, 4, 6,
@@ -2166,96 +2119,6 @@ static int mpi_check_small_factors(const mbedtls_mpi *X)
 cleanup:
     return ret;
 }
-
-#else /* MBEDTLS_MPI_PRIME_SIEVE_VARIABLE_TIME */
-
-static const mbedtls_mpi_sint small_primes_limit = 997;
-/* Product of small primes up to small_primes_limit included */
-static const mbedtls_mpi_uint small_primes_product_limbs[] = {
-    MBEDTLS_BYTES_TO_T_UINT_8(0x4b, 0x13, 0x6a, 0x97, 0xbb, 0xd0, 0xdf, 0x95),
-    MBEDTLS_BYTES_TO_T_UINT_8(0xa7, 0x2c, 0x10, 0xa4, 0x20, 0xa4, 0x9f, 0x7b),
-    MBEDTLS_BYTES_TO_T_UINT_8(0x9d, 0x18, 0xd6, 0xdf, 0xc0, 0xf5, 0x61, 0x65),
-    MBEDTLS_BYTES_TO_T_UINT_8(0xfc, 0x35, 0x79, 0xfb, 0x30, 0xa8, 0xd5, 0xbf),
-    MBEDTLS_BYTES_TO_T_UINT_8(0xdb, 0x37, 0xba, 0x2c, 0xfb, 0xbb, 0x89, 0xfb),
-    MBEDTLS_BYTES_TO_T_UINT_8(0xad, 0xc2, 0x8c, 0x1d, 0x99, 0x18, 0xe8, 0xe5),
-    MBEDTLS_BYTES_TO_T_UINT_8(0x8d, 0x77, 0xc9, 0x5d, 0x96, 0x8a, 0x61, 0x9d),
-    MBEDTLS_BYTES_TO_T_UINT_8(0x39, 0x41, 0x3e, 0xf4, 0x34, 0x07, 0x57, 0xe0),
-    MBEDTLS_BYTES_TO_T_UINT_8(0x4a, 0xf1, 0x54, 0x3a, 0x43, 0x67, 0x46, 0xa2),
-    MBEDTLS_BYTES_TO_T_UINT_8(0x83, 0x0c, 0xe5, 0x31, 0xa2, 0xfc, 0x05, 0x45),
-    MBEDTLS_BYTES_TO_T_UINT_8(0xf0, 0x1d, 0x66, 0xfc, 0x7a, 0x85, 0x37, 0xe1),
-    MBEDTLS_BYTES_TO_T_UINT_8(0x17, 0xe0, 0x80, 0x62, 0x0d, 0xa2, 0xbc, 0x32),
-    MBEDTLS_BYTES_TO_T_UINT_8(0x6d, 0xce, 0x84, 0x68, 0x00, 0xb5, 0xe3, 0x35),
-    MBEDTLS_BYTES_TO_T_UINT_8(0x14, 0x19, 0x0d, 0xe4, 0x92, 0xd5, 0xd8, 0xdf),
-    MBEDTLS_BYTES_TO_T_UINT_8(0x20, 0x1c, 0x7d, 0x38, 0x3b, 0xe8, 0xd9, 0xa8),
-    MBEDTLS_BYTES_TO_T_UINT_8(0xf6, 0xac, 0x11, 0xe6, 0xb4, 0x03, 0xf7, 0x6c),
-    MBEDTLS_BYTES_TO_T_UINT_8(0x78, 0x3d, 0xf2, 0x3a, 0x8f, 0xf9, 0x2f, 0x6a),
-    MBEDTLS_BYTES_TO_T_UINT_8(0x7b, 0x72, 0x66, 0xa9, 0x48, 0xe4, 0x6d, 0x02),
-    MBEDTLS_BYTES_TO_T_UINT_8(0x69, 0xc7, 0x32, 0xcb, 0xf2, 0xf7, 0xa9, 0x0b),
-    MBEDTLS_BYTES_TO_T_UINT_8(0xd3, 0x52, 0x72, 0x9d, 0xbf, 0x54, 0xea, 0xc7),
-    MBEDTLS_BYTES_TO_T_UINT_8(0xf5, 0xf3, 0x8a, 0xc5, 0xf0, 0xe1, 0x21, 0x81),
-    MBEDTLS_BYTES_TO_T_UINT_8(0x8e, 0x61, 0x78, 0xf0, 0x05, 0x00, 0x00, 0x00),
-};
-/* Could make ECP_MPI_INIT_ARRAY() available outside ecp, but not doing it now
- * as it would lead to conflicts with other in-flight PRs. */
-static const mbedtls_mpi small_primes_product = {
-    .p = (mbedtls_mpi_uint *) small_primes_product_limbs,
-    .s = 1,
-    .n = sizeof(small_primes_product_limbs) / sizeof(mbedtls_mpi_uint),
-};
-
-/*
- * Small divisors test (X must be positive)
- *
- * Return values:
- * 0: no small factor (possible prime, more tests needed)
- * 1: certain prime
- * MBEDTLS_ERR_MPI_NOT_ACCEPTABLE: certain non-prime
- * other negative: error
- */
-static int mpi_check_small_factors(const mbedtls_mpi *X)
-{
-    int ret = 0;
-    mbedtls_mpi g;
-
-    mbedtls_mpi_init(&g);
-
-    if ((X->p[0] & 1) == 0) {
-        return MBEDTLS_ERR_MPI_NOT_ACCEPTABLE;
-    }
-
-    /* The GCD test below only works if X > small_primes_limit.
-     * Below this limit, use trial division: numbers that small are of no
-     * interest for cryptography, so we don't care about performance or side
-     * channels. We're supporting them only for backwards compatibility, so
-     * let's not waste code size on those. */
-    if (mbedtls_mpi_cmp_int(X, small_primes_limit) <= 0) {
-        mbedtls_mpi_uint x = X->p[0];
-        mbedtls_mpi_uint d = 2;
-        while (x % d != 0) {
-            ++d;
-        }
-        return x == d ? 1 : MBEDTLS_ERR_MPI_NOT_ACCEPTABLE;
-    }
-
-    /* We can't directly use mbedtls_mpi_gcd_modinv_odd() because we don't know
-     * if X is larger than prod or not (prod is 1380 bits). So, use this generic
-     * wrapper - it does a bit more than what we need (handles even inputs as
-     * well, while we know our inputs are both odd), but that's OK. */
-    MBEDTLS_MPI_CHK(mbedtls_mpi_gcd(&g, &small_primes_product, X));
-
-    if (mbedtls_mpi_cmp_int(&g, 1) == 0) {
-        /* X is not divisible by a small prime */
-        ret = 0;
-    } else {
-        ret = MBEDTLS_ERR_MPI_NOT_ACCEPTABLE;
-    }
-
-cleanup:
-    mbedtls_mpi_free(&g);
-    return ret;
-}
-
-#endif /* MBEDTLS_MPI_PRIME_SIEVE_VARIABLE_TIME */
 
 /*
  * Miller-Rabin pseudo-primality test  (HAC 4.24)
@@ -2506,7 +2369,6 @@ cleanup:
 }
 
 #endif /* MBEDTLS_GENPRIME */
-#endif /* MBEDTLS_BIGNUM_ALT */
 
 #if defined(MBEDTLS_SELF_TEST)
 

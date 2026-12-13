@@ -15,7 +15,7 @@ class EmulatorToolTests(unittest.TestCase):
         with patch.object(emulate,'field_table',return_value=TABLE):
             data=bytearray(b'\xff'*1024);emulate.field(data,'KEY_PURPOSE_2',3);self.assertEqual(emulate.field(data,'KEY_PURPOSE_2'),3);self.assertEqual(emulate.field(data,'KEY_PURPOSE_1'),15)
             with self.assertRaises(ValueError):emulate.field(data,'KEY_PURPOSE_2',16)
-    def test_invalid_device_name_is_rejected_before_sdk_access(self):
+    def test_invalid_device_name_is_rejected_before_toolchain_access(self):
         for name in ('../device','','a/b','x'*49):
             with self.subTest(name=name),self.assertRaises(ValueError):emulate.prepare(name)
     def test_gdb_result_marker_accepts_constant_and_target_expression(self):

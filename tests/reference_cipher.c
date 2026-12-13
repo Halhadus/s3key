@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Allocation-free AES backend for unmodified Mbed TLS CCM. */
-#include "key.h"
+#include "authenticator.h"
 #include "mbedtls/aes.h"
 #include "mbedtls/cipher.h"
 static mbedtls_aes_context context;

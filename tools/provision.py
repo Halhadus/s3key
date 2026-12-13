@@ -4,7 +4,7 @@ import sys;sys.dont_write_bytecode=True
 import argparse,json,os,subprocess,re,tempfile
 from pathlib import Path
 from config import WORKSPACE,workspace_init
-from sdk import sdk_tool
+from toolchain import host_tool
 PLAN={'target':'esp32s3','flash_bytes':4194304,'key_blocks':{'BLOCK_KEY0':'HMAC_UP storage root','BLOCK_KEY1':'HMAC_DOWN_DIGITAL_SIGNATURE root','BLOCK_KEY2':'XTS_AES_256_KEY_1; first 32 bytes of backed-up per-device flash key','BLOCK_KEY3':'XTS_AES_256_KEY_2; last 32 bytes of backed-up per-device flash key','BLOCK_KEY4..5':'two Secure Boot digests, current and standby; no spare key block'},'security':{'secure_boot':'RSA-PSS-3072','flash_encryption':'XTS-AES-256 release; host-generated 64-byte per-device key','debug':'USB JTAG and pad JTAG disabled','rom_download':'secure UART retained; USB Serial/JTAG and USB OTG ROM download disabled','updates':'owner-authorized application over USB HID; signed/pre-encrypted bootloader over UART'},'irreversible':['HMAC key programming/read protection','Secure Boot digest and enable','Flash Encryption keys and release mode','debug disable','USB ROM download disable']}
 def device_folder(device_id):
     if not device_id or not re.fullmatch(r'[A-Za-z0-9_-]{1,64}',device_id):raise ValueError('A unique --device-id is required for per-device secrets')
@@ -34,7 +34,7 @@ def main():
         for name,length in [('storage-hmac.bin',32),('ds-hmac.bin',32),('flash-xts.bin',64)]:secret(folder/name,length,True)
         print('Per-device secrets:',folder);print('Back up this directory and the signing keys offline before any eFuse programming.');return
     if not a.port:raise SystemExit('--port is required')
-    tool=sdk_tool('espefuse.py')
+    tool=host_tool('espefuse.py')
     if a.command=='summary':subprocess.run([tool,'--chip','esp32s3','--port',a.port,'summary'],check=True);return
     if not a.confirm_irreversible:raise SystemExit('This permanently programs an eFuse key. Inspect summary first; requires --confirm-irreversible ESP32-S3')
     folder=device_folder(a.device_id)

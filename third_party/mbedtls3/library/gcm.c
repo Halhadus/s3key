@@ -34,44 +34,46 @@
 #if defined(MBEDTLS_AESNI_C)
 #include "aesni.h"
 #endif
-
 #if defined(MBEDTLS_AESCE_C)
 #include "aesce.h"
 #endif
+#include "constant_time_internal.h"
 
-#if defined(MBEDTLS_GCM_NON_AES_CIPHER_SOFT_FALLBACK)
-
-#undef mbedtls_gcm_context
-#undef mbedtls_gcm_init
-#undef mbedtls_gcm_setkey
-#undef mbedtls_gcm_starts
-#undef mbedtls_gcm_update_ad
-#undef mbedtls_gcm_update
-#undef mbedtls_gcm_finish
-#undef mbedtls_gcm_crypt_and_tag
-#undef mbedtls_gcm_auth_decrypt
-#undef mbedtls_gcm_free
-
-#define mbedtls_gcm_context         mbedtls_gcm_context_soft
-#define mbedtls_gcm_init            mbedtls_gcm_init_soft
-#define mbedtls_gcm_setkey          mbedtls_gcm_setkey_soft
-#define mbedtls_gcm_starts          mbedtls_gcm_starts_soft
-#define mbedtls_gcm_update_ad       mbedtls_gcm_update_ad_soft
-#define mbedtls_gcm_update          mbedtls_gcm_update_soft
-#define mbedtls_gcm_finish          mbedtls_gcm_finish_soft
-#define mbedtls_gcm_crypt_and_tag   mbedtls_gcm_crypt_and_tag_soft
-#define mbedtls_gcm_auth_decrypt    mbedtls_gcm_auth_decrypt_soft
-#define mbedtls_gcm_free            mbedtls_gcm_free_soft
-
-#endif
-
-#if !defined(MBEDTLS_GCM_ALT) || defined(MBEDTLS_GCM_NON_AES_CIPHER_SOFT_FALLBACK)
+#if !defined(MBEDTLS_GCM_ALT)
 
 /* Used to select the acceleration mechanism */
 #define MBEDTLS_GCM_ACC_SMALLTABLE  0
 #define MBEDTLS_GCM_ACC_LARGETABLE  1
 #define MBEDTLS_GCM_ACC_AESNI       2
 #define MBEDTLS_GCM_ACC_AESCE       3
+
+/* 1 if hardware support is present at runtime, 0 otherwise.
+ * Undefined macro if no hardware support code is enabled.
+ *
+ * This macro is only used for re-checking, so it can directly
+ * reference a variable, it doesn't need to call the checking code.
+ */
+#if defined(MBEDTLS_AESNI_HAVE_CODE)
+#define MBEDTLS_GCM_HAVE_HARDWARE                       \
+    mbedtls_aesni_has_support(MBEDTLS_AESNI_CLMUL)
+#endif
+#if defined(MBEDTLS_AESCE_HAVE_CODE)
+#define MBEDTLS_GCM_HAVE_HARDWARE MBEDTLS_AESCE_HAS_SUPPORT_RECHECK
+#endif
+
+/* Similar to mbedtls_aes_block_speculation_of_no_hardware() in aes.c.
+ * See the documentation of that function. */
+static void mbedtls_gcm_block_speculation_of_no_hardware(
+    mbedtls_gcm_context **pctx)
+{
+#if defined(MBEDTLS_SPECTRE_V1_COUNTERMEASURES) && \
+    defined(MBEDTLS_GCM_HAVE_HARDWARE)
+    MBEDTLS_CT_NULLIFY_IF_SPECULATING_EQ(*pctx, MBEDTLS_GCM_HAVE_HARDWARE, 0);
+#else
+    (void) pctx;
+#endif
+
+}
 
 /*
  * Initialize a context
@@ -156,6 +158,8 @@ static int gcm_gen_table(mbedtls_gcm_context *ctx)
 #endif
 
         default:
+            mbedtls_gcm_block_speculation_of_no_hardware(&ctx);
+
             /* 0 corresponds to 0 in GF(2^128) */
             ctx->H[0][0] = 0;
             ctx->H[0][1] = 0;
@@ -388,10 +392,12 @@ static void gcm_mult(mbedtls_gcm_context *ctx, const unsigned char x[16],
 
 #if defined(MBEDTLS_GCM_LARGE_TABLE)
         case MBEDTLS_GCM_ACC_LARGETABLE:
+            mbedtls_gcm_block_speculation_of_no_hardware(&ctx);
             gcm_mult_largetable(output, x, ctx->H);
             break;
 #else
         case MBEDTLS_GCM_ACC_SMALLTABLE:
+            mbedtls_gcm_block_speculation_of_no_hardware(&ctx);
             gcm_mult_smalltable(output, x, ctx->H);
             break;
 #endif
@@ -806,7 +812,7 @@ void mbedtls_gcm_free(mbedtls_gcm_context *ctx)
     mbedtls_platform_zeroize(ctx, sizeof(mbedtls_gcm_context));
 }
 
-#endif /* !defined(MBEDTLS_GCM_ALT) || defined(MBEDTLS_GCM_NON_AES_CIPHER_SOFT_FALLBACK) */
+#endif /* !MBEDTLS_GCM_ALT */
 
 #if defined(MBEDTLS_SELF_TEST) && defined(MBEDTLS_CCM_GCM_CAN_AES)
 /*

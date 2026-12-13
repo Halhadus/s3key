@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Run signed firmware on Espressif's ESP32-S3 QEMU machine."""
 import sys;sys.dont_write_bytecode=True
-import argparse,csv,hashlib,json,os,re,shutil,signal,socket,subprocess,tempfile,time
+import argparse,csv,hashlib,json,os,re,signal,socket,subprocess,time
 from pathlib import Path
 from config import ROOT,WORKSPACE,BUILD,workspace_init
-from sdk import IDF_COMMIT,sdk_path,tools_path,environment,sdk_tool
+from toolchain import tools_path,environment,install
 QEMU_VERSION='esp_develop_9.2.2_20260417'
 ROM_VERSION='20260528'
 GDB_VERSION='17.1_20260402'
@@ -17,7 +17,7 @@ def private_write(path,data):
     path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data);path.chmod(0o600)
 def field_table():
     table={}
-    with (sdk_path()/'components/efuse/esp32s3/esp_efuse_table.csv').open() as stream:
+    with (ROOT/'source/efuse.csv').open() as stream:
         for row in csv.reader(stream):
             if len(row)>=4 and row[1].strip()=='EFUSE_BLK0' and row[0].strip():table[row[0].strip()]=(int(row[2]),int(row[3]))
     return table
@@ -40,7 +40,8 @@ def runtime():
     if '('+QEMU_VERSION+')' not in version:raise RuntimeError('Unexpected Espressif QEMU version')
     return {'env':env,'qemu':qemu,'gdb':gdb,'rom':rom,'symbols':symbols}
 def setup():
-    env=environment();subprocess.run([str(Path(env['IDF_PYTHON_ENV_PATH'])/'bin/python'),str(sdk_path()/'tools/idf_tools.py'),'install','qemu-xtensa','xtensa-esp-elf-gdb','esp-rom-elfs'],env=env,cwd=WORKSPACE/'env',check=True);runtime();print('Emulator dependencies installed.')
+    install(('qemu-xtensa','xtensa-esp-elf-gdb','esp-rom-elfs'));runtime();print('Emulator dependencies installed.')
+
 def prepare(device='zero-mini'):
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,48}',device):raise ValueError('Invalid virtual device name')
     workspace_init();rt=runtime();build=BUILD/'firmware'
@@ -64,7 +65,7 @@ def prepare(device='zero-mini'):
         path=folder/name
         if path.exists() and path.read_bytes()!=data:raise ValueError('Virtual fixture changed: '+str(path))
         if not path.exists():private_write(path,data)
-    metadata={'board':BOARD,'qemu':QEMU_VERSION,'qemu_sha256':sha(rt['qemu'].read_bytes()),'sdk_commit':IDF_COMMIT,'virtual_clock':'icount shift=2,sleep=off','register_resets':RESET_REGISTERS,'rom_sha256':sha(rt['rom'].read_bytes()),'rom_symbols_sha256':sha(rt['symbols'].read_bytes()),'images':{name:sha(data) for name,data in images.items()},'build':str(build),'identity':str(identity)}
+    metadata={'board':BOARD,'qemu':QEMU_VERSION,'qemu_sha256':sha(rt['qemu'].read_bytes()),'virtual_clock':'icount shift=2,sleep=off','register_resets':RESET_REGISTERS,'rom_sha256':sha(rt['rom'].read_bytes()),'rom_symbols_sha256':sha(rt['symbols'].read_bytes()),'images':{name:sha(data) for name,data in images.items()},'build':str(build),'identity':str(identity)}
     private_write(folder/'device.json',(json.dumps(metadata,indent=2)+'\n').encode());return folder,rt
 class Machine:
     def __init__(self,folder,rt,download=False):self.folder=Path(folder);self.rt=rt;self.download=download;self.process=None

@@ -17,7 +17,9 @@ def safe_path(root,name):
 
 def apply(repo,package,check=False):
     repo=Path(repo).resolve();package=Path(package).resolve();manifest=json.loads((package/'manifest.json').read_text())
-    if not isinstance(manifest,dict) or not {'files'}<=set(manifest)<= {'files','remove'} or not isinstance(manifest['files'],list) or not isinstance(manifest.get('remove',[]),list) or not (repo/'firmware/key.h').is_file() or not (repo/'tools/config.py').is_file():raise ValueError('Expected an S3Key source checkout and source package')
+    if not isinstance(manifest,dict) or not {'files'}<=set(manifest)<= {'files','remove'} or not isinstance(manifest['files'],list) or not isinstance(manifest.get('remove',[]),list) or not (repo/'partitions.csv').is_file() or not (repo/'tools/config.py').is_file():raise ValueError('Expected an S3Key source checkout and source package')
+    workspace=Path(os.environ.get('S3KEY_WORKSPACE',repo/'workspace')).expanduser().resolve()
+    if workspace.is_relative_to(repo) and not workspace.is_relative_to(repo/'workspace'):raise ValueError('A workspace inside the checkout must be under workspace/')
     changes=[];seen=set()
     for row in manifest['files']:
         name=row['path']
@@ -37,7 +39,7 @@ def apply(repo,package,check=False):
         obsolete.append(path)
     if check:return len(changes),len(obsolete),None
     if not changes and not obsolete:return 0,0,None
-    workspace=repo/'workspace';workspace.mkdir(exist_ok=True);backup=workspace/'backups'/('source-'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'-'+uuid.uuid4().hex[:8]);backup.mkdir(parents=True)
+    workspace.mkdir(parents=True,exist_ok=True);backup=workspace/'backups'/('source-'+datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')+'-'+uuid.uuid4().hex[:8]);backup.mkdir(parents=True)
     temp=workspace/'env/tmp';temp.mkdir(parents=True,exist_ok=True);staged=[];applied=[]
     try:
         for path in [p for p,_,_ in changes]+obsolete:
@@ -58,7 +60,7 @@ def apply(repo,package,check=False):
     finally:
         for _,stage,_ in staged:
             if stage.exists():stage.unlink()
-    for path in sorted({p.parent for p in obsolete},reverse=True):
+    for path in sorted({parent for p in obsolete for parent in p.parents if parent!=repo and parent.is_relative_to(repo)},key=lambda p:len(p.parts),reverse=True):
         if path!=repo and path.exists() and not any(path.iterdir()):path.rmdir()
     return len(changes),len(obsolete),backup
 

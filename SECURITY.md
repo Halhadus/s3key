@@ -1,6 +1,6 @@
 # Security
 
-ESP32-S3 ROM authenticates the RSA-PSS-3072 ESP-IDF bootloader, which authenticates the application. Secure Boot V2, XTS-AES-256 release encryption, protected HMAC/XTS roots and disabled USB/pad JTAG are required for application operation. Secure UART Download remains enabled for recovery.
+ESP32-S3 ROM authenticates the RSA-PSS-3072 bootloader, which authenticates the application. Secure Boot V2, XTS-AES-256 release encryption, protected HMAC/XTS roots and disabled USB/pad JTAG are required for application operation. Secure UART Download remains enabled for recovery.
 
 ## Provisioning and trust
 
@@ -15,13 +15,13 @@ ESP32-S3 ROM authenticates the RSA-PSS-3072 ESP-IDF bootloader, which authentica
 
 `tools/provision.py prepare --device-id DEVICE` creates per-device HMAC roots and a 64-byte XTS key. Back up that directory and the signing keys before programming. The programming commands reject missing, malformed or unprotected key files and retain Espressif's irreversible confirmation.
 
-KEY0..KEY3 must be programmed before Secure Boot locks read-protection changes. The bootloader guard checks their purposes and read/write protection, then permanently disables ROM download through USB Serial/JTAG and USB OTG before the SDK security transition. The application repeats those checks and verifies encryption, debug/download policy and the fixed encrypted data partitions.
+KEY0..KEY3 must be programmed before Secure Boot locks read-protection changes. The bootloader guard checks their purposes and read/write protection, then permanently disables ROM download through USB Serial/JTAG and USB OTG before first-boot provisioning. The application repeats those checks and verifies encryption, debug/download policy and the fixed encrypted data partitions.
 
 Root programming/protection, Secure Boot enable, signing-key revocation, encryption policy, debug disable and USB ROM download disable are one-way operations. Application anti-rollback is disabled; descriptor security version and manifest reserved word remain zero. Trusted older images are accepted, and routine updates do not write eFuses.
 
 ## Updates and recovery
 
-The application verifies an ES256 owner manifest binding image length, SHA-256 digest and version. SDK image verification checks RSA signing trust before the inactive OTA slot is selected. Through HID, an owner-key replacement requires an image authorized by the installed owner and a trusted RSA signer.
+The application verifies an ES256 owner manifest binding image length, SHA-256 digest and version. The image verifier checks RSA signing trust through ROM before the inactive OTA slot is selected. Through HID, an owner-key replacement requires an image authorized by the installed owner and a trusted RSA signer.
 
 Physical recovery accepts RSA-signed images encrypted with the device backup key; it does not use the application owner manifest. Bootloader replacement uses the signed, host-pre-encrypted [UART procedure](docs/recovery.md). It requires the device's XTS backup and an unrevoked signer. Secure Download permits ciphertext writes without operator authentication, so physical UART access can cause denial of service. The partition layout is fixed by [the partition map](docs/architecture.md#flash-layout).
 

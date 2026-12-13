@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 import sys;sys.dont_write_bytecode=True
-import argparse,struct,time,os,getpass,json,hashlib
+import argparse,struct,os,getpass,json,hashlib
 from pathlib import Path
 from fido2.hid import CtapHidDevice,list_descriptors,open_connection
-from config import WORKSPACE,USB_VID,USB_PID
+from config import USB_VID,USB_PID
 
 def connect(path=None):
     devices=[d for d in list_descriptors() if d.vid==USB_VID and d.pid==USB_PID and (path is None or os.fsdecode(d.path)==path)]
-    if not devices:raise RuntimeError('No accessible S3Key FIDO HID device found (cafe:2876); check hidraw permissions and USB interfaces')
+    if not devices:raise RuntimeError(f'No accessible S3Key FIDO HID device found ({USB_VID:04x}:{USB_PID:04x}); check hidraw permissions and USB interfaces')
     if len(devices)!=1:raise RuntimeError('Multiple S3Key devices found; select one with --path /dev/hidrawN')
     connection=open_connection(devices[0])
     try:return CtapHidDevice(devices[0],connection)

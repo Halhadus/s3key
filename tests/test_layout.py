@@ -7,7 +7,7 @@ class LayoutTests(unittest.TestCase):
     def test_source_contract_rejects_moved_resized_or_unencrypted_regions(self):
         verify_source()
         with tempfile.TemporaryDirectory(dir=WORKSPACE/'env/tmp') as name:
-            table=Path(name)/'partitions.csv';header=Path(name)/'layout.h';header.write_bytes((ROOT/'firmware/layout.h').read_bytes());source=(ROOT/'partitions.csv').read_text()
+            table=Path(name)/'partitions.csv';header=Path(name)/'layout.h';header.write_bytes((ROOT/'source/layout.h').read_bytes());source=(ROOT/'partitions.csv').read_text()
             for old,new in [('0x3c0000','0x3b0000'),('0x40000','0x30000'),('0x120000,encrypted','0x120000,'),('objects,data','objects,app')]:
                 table.write_text(source.replace(old,new))
                 with self.subTest(change=old),self.assertRaises(RuntimeError):verify_source(table,header)

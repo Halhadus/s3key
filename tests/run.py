@@ -8,7 +8,13 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'tools'))
 def functional_tests():
     loader=unittest.defaultTestLoader;suite=unittest.TestSuite()
-    for module in ('test_sdk','test_card_tools','test_gui_tools','test_hid_discovery','test_key_store','test_presence','test_power','test_led','test_usb_runtime','test_transport','test_client','test_extensions','test_source_tools','test_emulator_tools','test_storage_auth','test_card_storage','test_startup'):suite.addTests(loader.loadTestsFromName(module))
+    for module in ('test_heap','test_images','test_toolchain','test_recovery','test_boot_guard','test_efuse_bits','test_boot_partitions','test_boot_selection','test_boot_uart','test_card_tools','test_gui_tools','test_hid_discovery','test_key_store','test_presence','test_power','test_led','test_usb_runtime','test_usb_core','test_usb_controller','test_transport','test_client','test_extensions','test_source_tools','test_emulator_tools','test_storage_auth','test_card_storage','test_startup'):suite.addTests(loader.loadTestsFromName(module))
+    suite.addTests(loader.loadTestsFromName('test_ccid_usb'));suite.addTests(loader.loadTestsFromName('test_registers.ClockRegisterTests'));suite.addTests(loader.loadTestsFromName('test_registers.PeripheralRegisterTests'))
+    for name in ('test_native_export_import_preserves_keys_ids_and_extension_secrets','test_es384_native_archive_and_json_round_trip','test_empty_user_handle_round_trip_and_reboot','test_challenge_response_is_stable_and_separate_from_passkey_prf','test_large_blob_and_credentials_share_the_final_commit','test_imported_identifiers_algorithms_and_signature_binding'):suite.addTests(loader.loadTestsFromName('test_archive.ArchiveTests.'+name))
+    suite.addTests(loader.loadTestsFromName('test_preview_sign'))
+    for name in ('test_limits_and_optional_hardware_are_reported_truthfully','test_vendor_discovery_uses_full_unsigned_identifier','test_mandatory_ctap23_capability_dependencies','test_empty_user_handle_persists_and_can_be_updated'):suite.addTests(loader.loadTestsFromName('test_ctap23.CapabilityTests.'+name))
+    for name in ('test_all_weierstrass_curves_keygen_sign_verify_ecdh','test_hash_hmac_hkdf_pbkdf2','test_aes_all_key_sizes_and_modes_cmac_gcm','test_3des_and_x25519','test_ds_parameter_encoding_and_rsa_emsa','test_p384_seed_archive_mapping_and_ed25519_verify'):suite.addTests(loader.loadTestsFromName('test_registers.RegisterCryptoTests.'+name))
+    for name in ('test_stack_scrub_preserves_guard_and_live_stack','test_master_sealing_uses_hmac_root_and_rejects_modified_tag','test_sha512_streaming_against_hashlib','test_constant_time_aes_backend_against_openssl'):suite.addTests(loader.loadTestsFromName('test_runtime.RuntimeTests.'+name))
     import test_protocols,test_smartcard
     for name in loader.getTestCaseNames(test_protocols.CtapTests):
         if name not in ('test_malformed_bounded','test_torn_storage'):suite.addTest(test_protocols.CtapTests(name))
@@ -23,7 +29,8 @@ def address_sanitizer():
         library=subprocess.check_output(['cc','-print-file-name=libasan.so'],text=True).strip()
         if not Path(library).is_file():raise SystemExit('Compiler AddressSanitizer runtime is missing')
         env=dict(os.environ,S3KEY_ASAN_ACTIVE='1',ASAN_OPTIONS='detect_leaks=0:halt_on_error=1',LD_PRELOAD=library+(':'+os.environ['LD_PRELOAD'] if os.environ.get('LD_PRELOAD') else ''));os.execve(sys.executable,[sys.executable,*sys.argv],env)
-    import build_host,build_service
+    import build_host,build_service,build_platform
+    platform=build_platform.build;build_platform.build=lambda:platform(sanitize=True)
     host,service=build_host.build,build_service.build;build_host.build=lambda:host(sanitize=True);build_service.build=lambda:service(sanitize=True)
     original=subprocess.run
     def run(args,*positional,**kwargs):

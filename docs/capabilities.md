@@ -25,7 +25,7 @@ GetInfo reports the authenticator's implemented protocol capabilities.
 
 | Capability | Behavior / limit |
 | --- | --- |
-| UP | Fresh button release/press, 25 ms debounce |
+| UP | Fresh release followed by button press or capacitive touch, 25 ms debounce |
 | UV | Client-entered PIN; protocols 1 and 2 |
 | PIN retries | Eight persistent attempts; three consecutive failures trigger power-session blocking |
 | PIN length | Default minimum four Unicode code points; maximum 63 UTF-8 bytes |

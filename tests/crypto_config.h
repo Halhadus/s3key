@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later. Native build of the same Mbed TLS revision as ESP-IDF. */
+/* SPDX-License-Identifier: GPL-3.0-or-later. Native crypto-service configuration. */
 #pragma once
 #define MBEDTLS_AES_C
 #define MBEDTLS_CIPHER_C

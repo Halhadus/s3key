@@ -47,7 +47,7 @@ The global serialized Large Blob array uses `{0: 1, 1: offset, 2: totalLength, 3
 
 ## Local JSON representation
 
-`archive inspect --input backup.s3ka --output private.json` decrypts an archive to its local JSON representation with file mode 0600. `archive create --input private.json --output backup.s3ka` encrypts that representation. The top-level object contains `records`.
+`archive inspect --input backup.s3ka --output private.json` decrypts an archive to its local JSON representation. `archive create --input private.json --output backup.s3ka` encrypts that representation. The top-level object contains `records`.
 
 Passkey fields are `type: "passkey"`, `credential_id`, `rp_id`, `user_handle`, `user_name`, `display_name`, `key`, `hmac_credentials`, `large_blob_key`, `cred_blob`, `cred_protect`, `payments`, `backup_eligible`, `rp_name` and `counter`. Binary values use unpadded base64url. `key` contains unencrypted PKCS#8 ASN.1 DER; the JSON file therefore contains private material. HMAC credentials retain UV/non-UV order. Names default to empty text, optional binary fields to empty bytes, protection to 1, payments to false and counter to zero. Backup eligibility must be explicitly true.
 

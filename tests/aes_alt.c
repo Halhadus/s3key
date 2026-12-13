@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later. Mode adapters only; AES/key schedule/CBC are unmodified BearSSL. */
-#include "key.h"
+#include "authenticator.h"
 #include "mbedtls/aes.h"
 void mbedtls_aes_init(mbedtls_aes_context *ctx) { wipe(ctx,sizeof(*ctx)); }
 void mbedtls_aes_free(mbedtls_aes_context *ctx) { if(ctx) wipe(ctx,sizeof(*ctx)); }
