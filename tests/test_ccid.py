@@ -5,7 +5,7 @@ from config import BUILD
 class CcidTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        out=BUILD/'host/libccid.so';subprocess.run(['cc','-std=c11','-fsanitize=undefined','-DHOST_TEST','-shared','-fPIC','-Wl,-Bsymbolic','-I'+str(ROOT/'source'),*[str(ROOT/p) for p in ('source/codec.c','source/ccid.c','tests/ccid_model.c')],'-o',str(out)],check=True);cls.lib=ctypes.CDLL(str(out))
+        out=BUILD/'host/libccid.so';out.parent.mkdir(parents=True,exist_ok=True);subprocess.run(['cc','-std=c11','-fsanitize=undefined','-DHOST_TEST','-shared','-fPIC','-Wl,-Bsymbolic','-I'+str(ROOT/'source'),*[str(ROOT/p) for p in ('source/codec.c','source/ccid.c','tests/ccid_model.c')],'-o',str(out)],check=True);cls.lib=ctypes.CDLL(str(out))
     def packets(self):
         result=[]
         for i in range(self.lib.model_count()):
@@ -28,6 +28,8 @@ class CcidTests(unittest.TestCase):
         self.assertEqual(reply[-2:],b'\x90\0');self.assertEqual(result,data+rest);self.assertEqual(self.send(0x6f,b'\0\xc0\0\0\0')[10:],b'\x6a\x86')
     def test_slot_and_apdu_errors_busy_and_unknown_command(self):
         self.assertEqual(self.send(0x65,slot=1)[7:9],b'\x41\x05');self.assertEqual(self.send(0x77)[7:9],b'\x41\0');self.lib.model_busy(1);self.assertEqual(self.send(0x65)[7:9],b'\x41\xe0');self.lib.model_busy(0);self.select();self.assertEqual(self.send(0x6f,b'\x80\x10\0\0\x03x')[10:],b'\x67\0')
+    def test_busy_time_extension_retries_before_the_next_period(self):
+        self.select();self.lib.model_keepalive_failures(1);start=self.lib.ticks();reply=self.send(0x6f,b'\x80\x10\0\0\x01\xfe');packets=self.packets();extensions=[i for i,p in enumerate(packets) if p[7]&0x80];self.assertEqual(reply[10:],b'\0\x90\0');self.assertTrue(extensions);self.assertEqual(self.lib.model_packet_time(extensions[0])-start,101)
     def test_time_extension_and_abort(self):
         self.select();self.lib.model_abort(7);reply=self.send(0x6f,b'\x80\x10\0\0\x01\xfe');self.assertEqual(reply[7:9],b'\x40\xff');self.assertTrue(any(p[7]&0x80 for p in self.packets()))
     def test_partial_timeout_oversize_and_parameter_validation(self):

@@ -10,7 +10,7 @@ class PresenceTests(unittest.TestCase):
         for at,state in events:self.lib.model_presence_event(at,state)
         if cancel is not None:self.lib.model_presence_cancel(cancel)
         if unmount is not None:self.lib.model_presence_unmount(unmount)
-        result=self.lib.user_presence_hold(timeout,hold);self.assertEqual(self.lib.model_presence_waiting(),0);self.assertEqual(self.lib.model_presence_touch_running(),0);self.assertGreater(self.lib.model_presence_polls(),0);return result
+        result=self.lib.user_presence_hold(timeout,hold);self.assertEqual(self.lib.model_presence_waiting(),0);self.assertEqual(self.lib.model_presence_touch_running(),0);self.assertGreater(self.lib.model_presence_polls(),0);self.assertEqual(self.lib.model_presence_active_polls(),0);self.assertEqual(self.lib.power_is_active(),1);return result
     def test_button_touch_and_both_have_the_same_presence_effect(self):
         for state in (1,2,3):
             with self.subTest(state=state):self.assertEqual(self.run_presence([(0,0),(50,state)]),1)
@@ -31,6 +31,11 @@ class PresenceTests(unittest.TestCase):
     def test_invalid_touch_measurement_requires_a_new_release(self):
         self.assertEqual(self.run_presence([(0,0),(50,2),(60,8),(100,2)]),0)
         self.assertEqual(self.run_presence([(0,0),(50,2),(60,8),(100,2),(200,0),(250,1)]),1);self.assertGreaterEqual(self.lib.model_presence_elapsed(),274)
+    def test_presence_restores_an_idle_caller_after_approval_or_timeout(self):
+        for pressed in (False,True):
+            self.lib.model_presence_reset(0);self.lib.power_active(0)
+            if pressed:self.lib.model_presence_event(50,1)
+            self.assertEqual(self.lib.user_presence_hold(100,25),int(pressed));self.assertEqual(self.lib.power_is_active(),0);self.assertEqual(self.lib.model_presence_active_polls(),0)
     def test_presence_deadlines_work_across_tick_wrap(self):self.assertEqual(self.run_presence([(0,0),(50,2)],base=0xfffffff0),1)
     def test_presence_debounce_with_delayed_scheduling(self):
         for state in (1,2):

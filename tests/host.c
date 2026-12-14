@@ -18,6 +18,8 @@ int usb_configured=1;
 #define HOST_FLASH_HIGH STORE_END
 static uint8_t flash_bytes[0x400000],flash_programmed[0x400000/16];
 static uint32_t clock_ms;
+static uint8_t blob_buffer[BLOB_BANK_SIZE];
+void *platform_blob_buffer(void) { return blob_buffer; }
 static unsigned erases[1024],programs,read_fault_start,read_fault_length;
 static long budget=-1;
 static int signing_fault;
@@ -34,8 +36,9 @@ void host_ed_sign_fault(unsigned pass) { ed_sign_fault_pass=pass;ed_sign_calls=0
 unsigned host_ed_sign_calls(void) { return ed_sign_calls; }
 void __real_crypto_ed25519_sign(uint8_t signature[64],const uint8_t key[64],const uint8_t *message,size_t n);
 void __wrap_crypto_ed25519_sign(uint8_t signature[64],const uint8_t key[64],const uint8_t *message,size_t n) { __real_crypto_ed25519_sign(signature,key,message,n);ed_sign_calls++;if(ed_sign_fault_pass && ed_sign_calls==ed_sign_fault_pass) signature[0]^=1; }
-static unsigned profile_hashes,profile_pending,profile_max,profile_polls;
-void host_profile_reset(void) { profile_hashes=profile_pending=profile_max=profile_polls=0; }
+static unsigned profile_hashes,profile_pending,profile_max,profile_polls,profile_reads4;
+void host_profile_reset(void) { profile_hashes=profile_pending=profile_max=profile_polls=profile_reads4=0; }
+unsigned host_profile_reads4(void) { return profile_reads4; }
 unsigned host_profile_hashes(void) { return profile_hashes; }
 unsigned host_profile_polls(void) { return profile_polls; }
 unsigned host_profile_max(void) { return profile_pending>profile_max?profile_pending:profile_max; }
@@ -73,7 +76,7 @@ void host_reboot(void) { clock_ms=0;budget=-1;signing_fault=sha_failure=0;host_e
 void host_budget(long bytes) { budget=bytes; }
 static int consume(void) { if(!budget) return 0;if(budget>0) budget--;return 1; }
 void host_read_fault(unsigned a,unsigned n) { read_fault_start=a;read_fault_length=n; }
-int flash_read_safe(unsigned a,void *p,unsigned n) { if(a<STORE_BASE || a>STORE_END || n>STORE_END-a || (n && read_fault_length && a<read_fault_start+read_fault_length && read_fault_start<a+n)) return 0;memcpy(p,flash_bytes+a,n);return 1; }
+int flash_read_safe(unsigned a,void *p,unsigned n) { if(n==4) profile_reads4++; if(a<STORE_BASE || a>STORE_END || n>STORE_END-a || (n && read_fault_length && a<read_fault_start+read_fault_length && read_fault_start<a+n)) return 0;memcpy(p,flash_bytes+a,n);return 1; }
 int flash_erase_safe(unsigned a) { if(a-HOST_FLASH_LOW>=HOST_FLASH_HIGH-HOST_FLASH_LOW || (a&4095)) return 0;erases[a/4096]++;memset(flash_programmed+a/16,0,256);for(unsigned i=0;i<4096;i++) { if(!consume()) return 0;flash_bytes[a+i]=255; }return 1; }
 int flash_write_safe(unsigned a,const void *p,unsigned n) { unsigned padded=(n+15)&~15u;if(a-HOST_FLASH_LOW>=HOST_FLASH_HIGH-HOST_FLASH_LOW || (a&15) || padded>HOST_FLASH_HIGH-a) return 0;programs++;const uint8_t *src=p;for(unsigned i=0;i<padded;i++) { if(!(i&15)) { if(flash_programmed[(a+i)/16]) return 0;flash_programmed[(a+i)/16]=1; }if(!consume()) return 0;uint8_t v=i<n?src[i]:255;flash_bytes[a+i]&=v; }return 1; }
 

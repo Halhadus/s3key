@@ -98,6 +98,12 @@ class CtapTests(unittest.TestCase):
     def test_resident_enumeration_and_delete(self):
         setpin();tok=token(permissions=7);a,_,_=registration(b'a',rk=True,tok=tok);tok=token(permissions=7);b,_,_=registration(b'b',rk=True,tok=tok);tok=token(permissions=7);self.assertEqual(dec(assertion(tok=tok)[0])[5],2);dec(t.ctap(8));self.assertEqual(t.ctap(8)[0],0x30)
         tok=token(permissions=4,rp=None);self.assertEqual(dec(management(tok,1))[1],2);rp=dec(management(tok,2));self.assertEqual(rp[5],1);self.assertEqual(rp[3]['id'],'example.com');one=dec(management(tok,4,{1:hashlib.sha256(b'example.com').digest()}));self.assertEqual(one[9],2);two=dec(management(tok,5));self.assertNotEqual(one[7]['id'],two[7]['id']);dec(management(tok,6,{2:{'id':a,'type':'public-key'}}));self.assertEqual(dec(management(tok,1))[1],1)
+    def test_resident_discovery_orders_credentials_without_quadratic_flash_reads(self):
+        credentials=[registration(uid=bytes([i]),rk=True)[0] for i in range(32)];APP.host_profile_reset();first=dec(assertion()[0]);reads=APP.host_profile_reads4();self.assertEqual(first[5],32);self.assertLessEqual(reads,32*6+4);results=[first]+[dec(t.ctap(8)) for _ in range(31)];self.assertEqual([v[1]['id'] for v in results],list(reversed(credentials)));self.assertEqual(t.ctap(8)[0],0x30)
+    def test_allow_list_lookup_preserves_rp_binding_with_multiple_resident_rps(self):
+        credentials=[registration(uid=bytes([i]),rp=f'{i}.example',rk=True)[0] for i in range(16)]
+        for i in (0,7,15):
+            self.assertEqual(assertion(credentials[i],rp=f'{i}.example')[0][0],0);self.assertEqual(assertion(credentials[i],rp='other.example')[0][0],0x2e)
     def test_credprotect_and_always_uv(self):
         cid,_,_=registration(rk=True,extensions={'credProtect':3});self.assertEqual(assertion(cid)[0][0],0x2e);setpin();tok=token();dec(assertion(cid,tok)[0]);cfg=token(permissions=32,rp=None);dec(config(cfg,2));self.assertTrue(dec(t.ctap(4))[4]['alwaysUv']);self.assertEqual(assertion(cid)[0][0],0x36)
     def test_large_blob_and_credential_blob(self):

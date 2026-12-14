@@ -40,7 +40,7 @@ def verify(folder,signing_keys=None):
     desc=json.loads((folder/'project_description.json').read_text());components=desc.get('build_components',[])
     if any(n in components for n in ('freertos','pthread','esp_wifi','bt','esp_http_server','esp_https_ota','mqtt','lwip')):raise RuntimeError('Unexpected radio/network component')
     compiler=Path(desc['c_compiler']);nm=compiler.with_name(compiler.name.removesuffix('gcc')+'nm');symbols={line.split()[-1] for line in subprocess.check_output([str(nm),str(folder/'s3key.elf')],text=True).splitlines() if line.split()}
-    missing=set((*API,'crypto_extended_selftest','power_init','power_poll','power_health','transport_wait','touch_begin','touch_end','s3_clock_init','s3_watchdog_init','s3_memory_protect','s3_window_spill'))-symbols
+    missing=set((*API,'crypto_extended_selftest','power_init','power_poll','power_health','transport_wait','touch_begin','touch_end','s3_clock_init','s3_watchdog_init','s3_memory_protect','s3_external_memory_protect','s3_control_protect','s3_accelerator_wait','s3_accelerator_progress','card_ds_private','card_key_import_ds','platform_blob_buffer','s3_window_spill'))-symbols
     if missing:raise RuntimeError('Local crypto API missing from target ELF: '+', '.join(sorted(missing)))
     if any(name.split('$',1)[0].split('.',1)[0] in ('s3_read','s3_write','s3_change') for name in symbols):raise RuntimeError('Target MMIO helpers must be inlined')
     verify_cache_calls(compiler,folder/'s3key.elf')

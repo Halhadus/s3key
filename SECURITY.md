@@ -27,6 +27,8 @@ Physical recovery accepts RSA-signed images encrypted with the device backup key
 
 ## Runtime
 
+Internal instruction/data permissions and external Flash/PSRAM permissions are checked and locked until reset. Application storage and PSRAM are non-executable, cached Flash writes are denied and a no-access stack guard is reserved. Peripheral PMS denies unused peripheral and World1 access; VECBASE is locked to the ROM vector table. Handlers run in World0 and share one address space.
+
 The SAR entropy source feeds HMAC-DRBG-SHA-256. Repetition/population checks and reseeding failures block signing and key generation. KEY0-derived authenticated encryption seals the storage master. Crypto validation and buffer/register cleanup are specified in [crypto services](docs/crypto.md).
 
 PIN tokens enforce permissions, lifetime and RP binding. Operations requiring presence need both inputs released followed by a fresh button press or capacitive touch. Reset invalidates credential/PIN state while preserving hardware trust.
@@ -39,4 +41,4 @@ OpenPGP PW1/PW3/reset-code verifiers, PIV PIN/PUK and management authority, and 
 
 The application-object master uses a separate KEY0 HMAC domain from FIDO storage. AES-256-CCM protects private objects and metadata inside the Flash Encryption layer. HOTP counters are committed before a response is returned; interruption may skip a code. Application resets clear only their own namespace.
 
-PIV ships with the standard default PIN/PUK and management key; OpenPGP ships with standard default PW1/PW3. Replace default authority before installing credentials. Key material is never exported through these application handlers. ECC and general RSA operations use private values in internal RAM and wipe owned temporaries; they are not isolated DS objects. PIV attestation certificates are issued by an on-device application authority.
+PIV ships with the standard default PIN/PUK and management key; OpenPGP ships with standard default PW1/PW3. Replace default authority before installing credentials. Key material is never exported through these application handlers. ECC and software-backed RSA operations use private values in internal RAM and wipe owned temporaries. Imported DS RSA identities keep encrypted parameters and use KEY1 downstream HMAC for private operations. PIV attestation certificates are issued by an on-device application authority.

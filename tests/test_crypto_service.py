@@ -55,6 +55,10 @@ class CryptoServiceTests(unittest.TestCase):
     def test_arkg_independent_client_and_tamper(self):
         from fido2.cose import ARKG_P256_PLACEHOLDER,ES256
         d=ctypes.create_string_buffer(64);seed=ctypes.create_string_buffer(128);self.assertEqual(self.lib.arkg_seed(bytes(range(64)),d,seed),1);self.assertEqual(d.raw[:32].hex(),'d959500a78ccf850ce46c80a8c5043c9a2e33844232b3829df37d05b3069f455');q=seed.raw;pk=ARKG_P256_PLACEHOLDER({1:-65537,3:-65700,-1:{1:2,3:-25,-1:1,-2:q[:32],-3:q[32:64]},-2:{1:2,3:-25,-1:1,-2:q[64:96],-3:q[96:]},-3:-9});ctx=b'ARKG-P256.test vectors';entropy=bytes(range(64,96));peer,args=pk.derive_public_key(entropy,ctx);scalar=ctypes.create_string_buffer(32);public=ctypes.create_string_buffer(64);handle=ctypes.create_string_buffer(81);self.assertEqual(self.lib.arkg_public(seed,entropy,ctx,len(ctx),public,handle),1);self.assertEqual(handle.raw,args[-1]);self.assertEqual(public.raw,peer[-2]+peer[-3]);self.assertEqual(self.lib.arkg_private(d,args[-1],ctx,len(ctx),scalar),1);self.assertEqual(self.lib.s3_ec_public(1,scalar,public),1);self.assertEqual(public.raw,peer[-2]+peer[-3]);bad=bytes([handle.raw[0]^1])+handle.raw[1:];self.assertEqual(self.lib.arkg_private(d,bad,ctx,len(ctx),scalar),0);self.assertEqual(scalar.raw,bytes(32))
+    def test_modular_multiply(self):
+        self.lib.s3_modmul.argtypes=[ctypes.c_void_p,ctypes.c_void_p,ctypes.c_void_p,ctypes.c_size_t,ctypes.c_void_p]
+        for n in (4,32,48,66,128,256,384,512):
+            modulus=(1<<(n*8-1))-19;a=modulus+7;b=modulus-13;out=ctypes.create_string_buffer(n);self.assertEqual(self.lib.s3_modmul(a.to_bytes(n,'big'),b.to_bytes(n,'big'),modulus.to_bytes(n,'big'),n,out),1);self.assertEqual(int.from_bytes(out.raw,'big'),a*b%modulus)
     def test_ds_parameter_encoding_and_rsa_emsa(self):
         import struct
         from ds import parameters

@@ -13,3 +13,7 @@ static inline __attribute__((always_inline)) void s3_change(uintptr_t address,ui
 #define S3_IOMUX 0x60009000u
 #define S3_SYSTIMER 0x60023000u
 #define S3_SYSTEM 0x600c0000u
+#define S3_SYSCON 0x60026000u
+#define S3_EXTMEM 0x600c4000u
+#define S3_PSRAM 0x3c800000u
+#define S3_PMS 0x600c1000u

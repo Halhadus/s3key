@@ -83,7 +83,7 @@ def ensure(condition):
     if not condition:raise AssertionError('Target observation did not match the expected result; inspect the case debugger output.')
 
 def target_runtime(folder,rt,build):
-    commands=[check('protect','s3_memory_protect()')]
+    commands=[check('protect','s3_memory_protect((void *)&__stack_guard_start,(void *)&__stack_bottom)')]
     for ms in (1,3,5):commands+=['set $before=(unsigned long long)s3_time_us()',f'call s3_wait({ms})',check('wait_'+str(ms),'s3_time_us()-$before')]
     commands+=[check('security','s3_security_check()'),'call s3_watchdog_feed()']
     with Machine(folder,rt) as vm:observed=values(vm.debug(build/'s3key.elf',boot_commands(commands),timeout=90))

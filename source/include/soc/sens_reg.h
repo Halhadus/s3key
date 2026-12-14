@@ -453,6 +453,11 @@ ssor.*/
 /*description: .*/
 /* SENS_IOMUX_CLK_EN : R/W ;bitpos:[31] ;default: 1'd0 ; */
 /*description: .*/
+#define SENS_SAR_PERI_CLK_GATE_CONF_REG          (DR_REG_SENS_BASE + 0x104)
+#define SENS_SARADC_CLK_EN    (BIT(30))
+#define SENS_SARADC_CLK_EN_M  (BIT(30))
+#define SENS_SARADC_CLK_EN_V  0x1
+#define SENS_SARADC_CLK_EN_S  30
 /* SENS_SARADC_CLK_EN : R/W ;bitpos:[30] ;default: 1'b0 ; */
 /*description: .*/
 /* SENS_TSENS_CLK_EN : R/W ;bitpos:[29] ;default: 1'b0 ; */

@@ -8,8 +8,9 @@
 #define CARD_KEY_EC 2u
 #define CARD_KEY_ED25519 3u
 #define CARD_KEY_X25519 4u
+#define CARD_KEY_RSA_DS 5u
 typedef struct { unsigned cla,ins,p1,p2,n,le;const uint8_t *data; } CardCommand;
-typedef struct { uint16_t kind,bits;uint8_t curve,pin_policy,touch_policy,origin;uint16_t secret_len,public_len;uint8_t secret[512],public_key[520]; } CardKey;
+typedef struct { uint16_t kind,bits;uint8_t curve,pin_policy,touch_policy,origin;uint16_t secret_len,public_len;uint8_t secret[1604],public_key[520]; } CardKey;
 typedef struct { uint8_t salt[16],hash[32],length,retries,limit,reserved; } CardPin;
 int object_flash_read(unsigned offset,void *out,unsigned n);
 int object_flash_write(unsigned offset,const void *in,unsigned n);
@@ -34,6 +35,9 @@ unsigned card_tlv(uint8_t *out,unsigned tag,const void *value,unsigned size);
 int card_pin_set(CardPin *pin,const uint8_t *value,unsigned n,unsigned minimum,unsigned limit);
 int card_pin_match(const CardPin *pin,const uint8_t *value,unsigned n);
 int card_pin_verify(uint32_t object,CardPin *pin,const uint8_t *value,unsigned n);
+static inline int card_key_is_rsa(const CardKey *key) { return key->kind==CARD_KEY_RSA || key->kind==CARD_KEY_RSA_DS; }
+int card_key_import_ds(CardKey *key,const void *data,unsigned size);
+int card_ds_private(const CardKey *key,const uint8_t *input,uint8_t *output);
 int card_key_generate(CardKey *key,unsigned kind,unsigned parameter);
 int card_key_import_rsa(CardKey *key,unsigned bits,const uint8_t *exponent,unsigned en,const uint8_t *p,unsigned pn,const uint8_t *q,unsigned qn);
 int card_key_import_ec(CardKey *key,unsigned kind,unsigned curve,const uint8_t *secret,unsigned n);

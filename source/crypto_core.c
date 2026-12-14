@@ -7,6 +7,7 @@
 #include "mbedtls/md.h"
 #include "mbedtls/sha256.h"
 #include "runtime.h"
+#include "transport.h"
 #include "tinycrypt/hmac_prng.h"
 int crypto_fault;
 static struct tc_hmac_prng_struct drbg;
@@ -21,7 +22,7 @@ int random_bytes(void *p,unsigned n) {
     if(!n || n>65535 || crypto_fault) { if(p) wipe(p,n);return 0; }if(generated+n>=4096 || !generated) { uint8_t seed[48];int ok=entropy(seed) && tc_hmac_prng_reseed(&drbg,seed,48,0,0);wipe(seed,48);generated=0;if(!ok) crypto_fault=1; }
     if(crypto_fault || tc_hmac_prng_generate(p,n,&drbg)!=1 || crypto_fault) { crypto_fault=1;wipe(p,n);wipe(&drbg,sizeof(drbg));return 0; }generated+=n;return 1;
 }
-static int rng(void *unused,unsigned char *out,size_t n) { (void)unused;return random_bytes(out,n)?0:-1; }
+static int rng(void *unused,unsigned char *out,size_t n) { (void)unused;transport_progress();return n<=65535 && random_bytes(out,n)?0:-1; }
 void hash256(const void *p,unsigned n,uint8_t out[32]) { if(mbedtls_sha256(p,n,out,0)) { crypto_fault=1;wipe(out,32); } }
 void hmac256(const void *k,unsigned kn,const void *p,unsigned n,uint8_t out[32]) { if(mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),k,kn,p,n,out)) { crypto_fault=1;wipe(out,32); } }
 void hkdf256(const uint8_t key[32],const char *label,const void *context,unsigned n,uint8_t out[32]) { uint8_t zero[32]={0},prk[32],info[128];unsigned z=strlen(label);if(z+n+1>sizeof(info)) { crypto_fault=1;wipe(out,32);return; }hmac256(zero,32,key,32,prk);memcpy(info,label,z);if(n) memcpy(info+z,context,n);info[z+n]=1;hmac256(prk,32,info,z+n+1,out);wipe(prk,32);wipe(info,sizeof(info)); }

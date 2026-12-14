@@ -18,7 +18,7 @@
 | AES-CCM | AES-256, 128-bit tags | SW CCM composition over accelerated AES |
 | XTS-AES-256 | Flash/PSRAM protection | Dedicated memory-encryption engine under the required security policy |
 | 3DES | Three-key CBC | SW |
-| RSA | 1024/2048/3072/4096, generation/import, PKCS#1 v1.5/PSS signatures, PKCS#1 v1.5/OAEP encryption, blinded raw private operation with public verification | SW protocol/padding, HW MPI where supported |
+| RSA | 1024/2048/3072/4096, generation/import, PKCS#1 v1.5/PSS signatures, PKCS#1 v1.5/OAEP encryption, blinded raw private operation with public verification | SW protocol/padding, HW MPI where supported; odd-modulus multiplication up to 4096 bits through `s3_modmul` |
 | RSA Digital Signature | Encrypted parameter object; SHA-256 v1.5/PSS wrapper and encoded-message API | DS, eFuse downstream HMAC, AES, SHA, RSA engine |
 | ECDSA / ECDH | secp256r1, secp256k1, secp384r1, secp521r1, brainpoolP256r1/P384r1/P512r1 | SW curve logic, HW MPI acceleration where applicable |
 | Ed25519 | PureEd25519 | SW Monocypher curve; SHA-512 routed through HW backend |
@@ -26,15 +26,22 @@
 | ARKG-P256 | Preview signing seed, public/private derivation | SW construction; accelerated SHA and applicable MPI/ECDH paths |
 | Random generation | HMAC-DRBG-SHA-256, periodic reseed | SAR entropy with RF disabled; HW random source and SHA |
 
-AES, SHA, MPI, eFuse HMAC and DS use synchronous register access with bounded completion waits.
-
 ## Key validation and cleanup
 
 RSA signing verifies each resulting signature before returning it. Ed25519 signing also verifies its result in addition to the duplicate-signature check. ECDSA signing verifies against the derived public key. Private-key validation and public-point checks precede ECDH. SHA backend errors latch the crypto fault; DRBG initialization/generation and metadata generation reject results produced during that fault. Contexts and owned temporary buffers are wiped. The transport completion path clears AES key registers, the four RSA operand memory banks and SHA state, then scrubs unused stack space with a guard below the current stack pointer.
 
 ## Digital Signature objects
 
-`tools/ds.py --key KEY.pem --root ROOT.bin --output workspace/keys/devices/DEVICE/identity.ds` prepares an encrypted DS parameter object for an RSA identity. ROOT must be that device's KEY1 HMAC root. DS performs private RSA exponentiation without exposing the decrypted parameters to application software; arbitrary RSA decryption still uses the MPI-backed software key path. See [security](../SECURITY.md) for key purposes and trust limitations.
+`tools/ds.py --key KEY.pem --root ROOT.bin --output workspace/keys/devices/DEVICE/identity.ds` prepares an encrypted DS parameter object for an RSA identity. ROOT must be that device's KEY1 HMAC root. Import the resulting identity into an OpenPGP or PIV slot:
+
+```sh
+./s3key openpgp import-ds 1 workspace/keys/devices/DEVICE/identity.ds
+./s3key piv import-ds 9c workspace/keys/devices/DEVICE/identity.ds --touch
+```
+
+OpenPGP accepts RSA-2048/3072/4096 in slots 1–4; PIV accepts RSA-1024/2048/3072/4096 in its key slots. Import requires PW3 or management-key authentication and verifies a private operation against the supplied public key before publishing the object. OpenPGP publishes the RSA attributes and optional touch policy with the key in the same transaction. Signing, authentication and RSA decipher operations retain their application PIN/touch policy. DS operations verify their result with the public key.
+
+DS decrypts private parameters internally; its imported objects remain encrypted in the application journal. On-device RSA generation uses the MPI-backed key path. See [security](../SECURITY.md) for key purposes and trust limitations.
 
 ## FIDO key representation
 

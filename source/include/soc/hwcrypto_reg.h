@@ -27,6 +27,7 @@
 
 /* Calculation start registers */
 #define RSA_MODEXP_START_REG          (DR_REG_RSA_BASE + 0x80c)
+#define RSA_MODMULT_START_REG         (DR_REG_RSA_BASE + 0x810)
 #define RSA_MULT_START_REG            (DR_REG_RSA_BASE + 0x814)
 
 /* Interrupt registers */
@@ -48,8 +49,6 @@
 #define AES_MODE_REG            ((DR_REG_AES_BASE) + 0x40)
 #define AES_TRIGGER_REG         ((DR_REG_AES_BASE) + 0x48)
 #define AES_STATE_REG           ((DR_REG_AES_BASE) + 0x4c)
-#define AES_DMA_ENABLE_REG      ((DR_REG_AES_BASE) + 0x90)
-
 #define AES_DMA_ENABLE_REG      ((DR_REG_AES_BASE) + 0x90)
 
 #define AES_KEY_BASE            ((DR_REG_AES_BASE) + 0x00)

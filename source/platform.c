@@ -7,11 +7,13 @@
 #include "transport.h"
 #include "power.h"
 #include "runtime.h"
+#include "mmio.h"
 #include "rom_api.h"
 #include "target_config.h"
 int application_ready,recovery_mode;
 unsigned boot_status;
 static unsigned store_ready,object_region_ready,psram_bytes;
+void *platform_blob_buffer(void) { return store_ready && psram_bytes==2097152?(void *)S3_PSRAM:0; }
 uint32_t ticks(void) { return s3_time_us()/1000; }
 void __attribute__((noinline)) s3_window_spill(void) { __builtin_unwind_init(); }
 void stack_clear_unused(void) { s3_window_spill();extern uint8_t __stack_bottom[];uintptr_t sp;uint32_t state=s3_irq_save();__asm__ volatile("mov %0, a1":"=a"(sp));stack_clear_range(__stack_bottom,sp);__asm__ volatile("":::"memory");s3_irq_restore(state); }
@@ -54,5 +56,5 @@ int platform_init(void) {
 #if CONFIG_S3KEY_SECOND_BUTTON_GPIO >= 0
     if(CONFIG_S3KEY_SECOND_BUTTON_GPIO==CONFIG_S3KEY_PRESENCE_GPIO || CONFIG_S3KEY_SECOND_BUTTON_GPIO==19 || CONFIG_S3KEY_SECOND_BUTTON_GPIO==20) return 0;s3_gpio_input(CONFIG_S3KEY_SECOND_BUTTON_GPIO,1);
 #endif
-    if(!led_init() || !touch_init() || !partitions_valid() || !s3_security_check()) return 0;store_ready=object_region_ready=1;psram_bytes=s3_psram_init();return psram_bytes==2097152;
+    if(!led_init() || !touch_init() || !partitions_valid() || !s3_security_check()) return 0;psram_bytes=s3_psram_init();if(psram_bytes!=2097152 || !s3_external_memory_protect()) return 0;store_ready=object_region_ready=1;return 1;
 }

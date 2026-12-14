@@ -56,6 +56,19 @@ class SmartCardTests(unittest.TestCase):
         private=rsa.generate_private_key(65537,2048);numbers=private.private_numbers();self.select(PGP);self.verify(0x83,b'12345678');parts=b'\x91\x03\x92\x81\x80\x93\x81\x80';material=b'\x01\0\x01'+numbers.p.to_bytes(128,'big')+numbers.q.to_bytes(128,'big')
         for slot in (0xb6,0xb8):self.request(0xdb,0x3f,0xff,tlv(0x4d,bytes([slot,0])+tlv(0x7f48,parts)+tlv(0x5f48,material)))
         digest=hashlib.sha256(b'message').digest();digestinfo=bytes.fromhex('3031300d060960864801650304020105000420')+digest;self.verify(0x81,b'123456');sig=self.request(0x2a,0x9e,0x9a,digestinfo);private.public_key().verify(sig,digest,padding.PKCS1v15(),utils.Prehashed(hashes.SHA256()));self.verify(0x82,b'123456');cipher=private.public_key().encrypt(b'secret',padding.PKCS1v15());self.assertEqual(self.request(0x2a,0x80,0x86,b'\0'+cipher),b'secret')
+    def test_ds_openpgp_and_piv_import_sign_decipher_and_reboot(self):
+        from ds import identity
+        private=rsa.generate_private_key(65537,2048);blob=identity(private,bytes(range(32)),bytes(range(16)));digest=hashlib.sha256(b'DS application').digest();digestinfo=bytes.fromhex('3031300d060960864801650304020105000420')+digest
+        self.select(PGP);self.request(0xf3,1,data=blob,expected=0x6982);self.verify(0x83,b'12345678')
+        for slot in (1,2):self.request(0xf3,slot,data=blob)
+        self.lib.model_card_reboot();self.select(PGP);self.verify(0x81,b'123456');sig=self.request(0x2a,0x9e,0x9a,digestinfo);private.public_key().verify(sig,digest,padding.PKCS1v15(),utils.Prehashed(hashes.SHA256()));self.verify(0x82,b'123456');cipher=private.public_key().encrypt(b'DS secret',padding.PKCS1v15());self.assertEqual(self.request(0x2a,0x80,0x86,b'\0'+cipher),b'DS secret')
+        self.select(PIV);self.request(0xf3,0,0x9c,blob,expected=0x6982);self.mgmt();self.request(0xf3,0,0x9c,blob+tlv(0xaa,b'\x02')+tlv(0xab,b'\x01'));self.verify(0x80,b'123456\xff\xff');encoded=b'\0\x01'+b'\xff'*(256-len(digestinfo)-3)+b'\0'+digestinfo;answer=self.request(0x87,7,0x9c,tlv(0x7c,tlv(0x82,b'')+tlv(0x81,encoded)));sig=dict(parse(dict(parse(answer))[0x7c]))[0x82];private.public_key().verify(sig,digest,padding.PKCS1v15(),utils.Prehashed(hashes.SHA256()))
+    def test_ds_import_checks_device_binding_and_public_key(self):
+        from ds import identity
+        private=rsa.generate_private_key(65537,2048);self.select(PIV);self.mgmt();wrong=identity(private,b'X'*32,bytes(16));self.request(0xf3,0,0x9c,wrong,expected=0x6a80);self.request(0xf7,0,0x9c,expected=0x6a88);self.assertEqual(ctypes.c_int.in_dll(self.lib,'crypto_fault').value,0);self.request(0xf3,0,0x9c,identity(private,bytes(range(32)),bytes(16)))
+    def test_ds_failed_replacement_preserves_openpgp_key_and_attributes(self):
+        from ds import identity
+        private=rsa.generate_private_key(65537,2048);blob=identity(private,bytes(range(32)),bytes(16));self.select(PGP);self.verify(0x83,b'12345678');self.request(0xf3,1,data=blob+tlv(0xab,b'\x02'));before=self.object_read(0x01001000)[1];self.request(0xf3,1,data=identity(rsa.generate_private_key(65537,3072),b'X'*32,bytes(16)),expected=0x6a80);self.assertEqual(self.object_read(0x01001000)[1],before);self.request(0xf3,1,data=blob+tlv(0xab,b'\0'),expected=0x6a80);self.assertEqual(self.object_read(0x01001000)[1],before)
     def test_openpgp_rsa_import_rejects_ec_public_component(self):
         private=rsa.generate_private_key(65537,2048).private_numbers();self.select(PGP);self.verify(0x83,b'12345678');parts=b'\x91\x03\x92\x81\x80\x93\x81\x80\x99\x01';material=b'\x01\0\x01'+private.p.to_bytes(128,'big')+private.q.to_bytes(128,'big')+b'X';self.request(0xdb,0x3f,255,tlv(0x4d,b'\xb6\0'+tlv(0x7f48,parts)+tlv(0x5f48,material)),expected=0x6a80);self.request(0x47,0x81,0,b'\xb6\0',expected=0x6a88)
     def test_openpgp_lazy_attestation_uses_configured_issuer_algorithm(self):

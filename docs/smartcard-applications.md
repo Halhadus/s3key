@@ -122,3 +122,12 @@ The CLI exposes raw application APDUs for commands without a dedicated subcomman
 ```
 
 APDU input may contain private material. Keep such files in a protected workspace and remove them when no longer needed.
+
+## DS RSA identities
+
+Prepare and import device-bound RSA identities as described in [crypto services](crypto.md#digital-signature-objects). APDU `F3` accepts TLV tags `90` (1604-byte encrypted parameters), `91` (big-endian modulus) and `92` (public exponent).
+
+| Application | P1 / P2 | Authorization / policy |
+| --- | --- | --- |
+| OpenPGP | Slot 1–4 / 0 | PW3; optional `AB` sets UIF to 0/1/2; permanent touch requirements are retained |
+| PIV | 0 / key slot | Management authentication; `AA`/`AB` set PIN/touch policy |

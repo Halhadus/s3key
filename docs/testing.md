@@ -67,9 +67,3 @@ The signed image can be verified with the project environment's `espsecure.py ve
 ## Device validation
 
 Use [device validation](device-validation.md) for USB/PC/SC interoperability, GPIO, entropy, hardware crypto, interrupted writes, endurance and recovery acceptance checks. QEMU coverage is specified in [emulation](emulation.md#test-coverage).
-
-## Isolation of test state
-
-Use disposable credentials and a separate signing workspace for destructive/reset/provisioning tests.
-
-Store test results, dumps and private archives in workspace output paths.

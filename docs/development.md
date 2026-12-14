@@ -42,8 +42,6 @@ Mbed TLS in `third_party/mbedtls3` provides crypto composition, RSA and curve op
 
 `source/release.h` defines `VERSION` and `FIRMWARE_VERSION`. Build verification requires the CMake project version, release macros and application descriptor to agree. The update manifest version must agree with the image for a firmware release. Numeric versions encode three one-byte semantic components.
 
-Update manifest versions follow [updates](updates.md).
-
 `tools/gen_info.py` generates `source/info_data.h` from the implemented capability set:
 
 ```sh

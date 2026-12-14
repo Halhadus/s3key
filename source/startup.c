@@ -7,7 +7,7 @@
 #include "boot_uart.h"
 #include <errno.h>
 #include <stdlib.h>
-extern uint8_t __bss_start[],__bss_end[],__heap_start[],__heap_end[];
+extern uint8_t __bss_start[],__bss_end[],__heap_start[],__heap_end[],__stack_guard_start[],__stack_bottom[];
 extern void app_main(void);
 extern void *_xtos_set_exception_handler(unsigned,void *);
 void S3_IRAM __attribute__((noinline)) s3_cache_init(void) { extern void rom_config_instruction_cache_mode(uint32_t,uint8_t,uint8_t);extern void rom_config_data_cache_mode(uint32_t,uint8_t,uint8_t);rom_config_instruction_cache_mode(32768,8,32);uint32_t saved=rom_Cache_Suspend_DCache();unsigned budget=1000000;while(((s3_read(0x600c4130)>>12)&4095)!=1) if(!--budget) s3_panic();rom_config_data_cache_mode(32768,4,32);Cache_Resume_DCache(saved); }
@@ -22,7 +22,7 @@ void S3_IRAM __attribute__((noreturn,no_stack_protector)) s3_start(void) {
     s3_heap_init(__heap_start,(size_t)(__heap_end-__heap_start));s3_runtime_init();s3_watchdog_init();
     if(!s3_clock_init()) s3_panic();
     uint32_t guard;if(!s3_entropy(&guard,sizeof(guard)) || !guard || guard==UINT32_MAX) s3_panic();__stack_chk_guard=guard;
-    if(!s3_memory_protect()) s3_panic();app_main();s3_panic();
+    if(!s3_memory_protect(__stack_guard_start,__stack_bottom)) s3_panic();app_main();s3_panic();
 }
 void *malloc(size_t size) { return s3_alloc(size); }
 void free(void *p) { s3_free(p); }

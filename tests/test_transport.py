@@ -5,7 +5,7 @@ from config import BUILD
 class TransportTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        out=BUILD/'host/libtransport.so';subprocess.run(['cc','-std=c11','-DHOST_TEST','-shared','-fPIC','-Wl,-Bsymbolic','-I'+str(ROOT/'source'),str(ROOT/'source/codec.c'),str(ROOT/'source/transport.c'),str(ROOT/'tests/transport_model.c'),'-o',str(out)],check=True);cls.lib=ctypes.CDLL(str(out))
+        out=BUILD/'host/libtransport.so';out.parent.mkdir(parents=True,exist_ok=True);subprocess.run(['cc','-std=c11','-DHOST_TEST','-shared','-fPIC','-Wl,-Bsymbolic','-I'+str(ROOT/'source'),str(ROOT/'source/codec.c'),str(ROOT/'source/transport.c'),str(ROOT/'tests/transport_model.c'),'-o',str(out)],check=True);cls.lib=ctypes.CDLL(str(out))
     def frames(self,cid,cmd,data=b''):
         result=[struct.pack('>IBH',cid,cmd,len(data))+data[:57]];data=data[57:];seq=0
         while data:result.append(struct.pack('>IB',cid,seq)+data[:59]);data=data[59:];seq+=1
@@ -30,6 +30,12 @@ class TransportTests(unittest.TestCase):
     def test_cancel_and_keepalive_during_execution(self):
         self.lib.model_cancel(self.cid);self.send(self.cid,0x90,b'\xfe');self.assertEqual(self.packets()[-1][7],0x2d)
         self.lib.model_clear();self.send(self.cid,0x90,b'\xfe');self.assertTrue(any(p[4]==0xbb and p[7]==1 for p in self.packets()))
+    def test_keepalive_status_changes_are_sent_without_waiting_for_the_period(self):
+        self.send(self.cid,0x90,b'\xfd');packets=self.packets();keep=[(i,p[7]) for i,p in enumerate(packets) if p[4]==0xbb];self.assertEqual([status for _,status in keep[:2]],[2,1]);times=[self.lib.model_packet_time(i) for i,_ in keep];self.assertLess(times[1]-times[0],100);self.assertTrue(all(b-a<=100 for a,b in zip(times[1:],times[2:])));self.assertEqual(packets[-1][4:8],b'\x90\0\x01\0')
+    def test_busy_keepalive_endpoint_retries_the_unsent_status(self):
+        self.lib.model_keepalive_failures(1);self.send(self.cid,0x90,b'\xfc');packets=self.packets();self.assertEqual([p[7] for p in packets if p[4]==0xbb],[2,1]);self.assertEqual(packets[-1][7],0)
+    def test_response_backpressure_does_not_send_keepalive_after_response_starts(self):
+        self.lib.model_slow_response(250);self.send(self.cid,0x90,b'\x04');self.assertEqual([p[4] for p in self.packets()],[0x90]);self.assertEqual(self.packets()[0][7:9],b'\0\x04')
     def test_unknown_channel_and_channel_busy(self):
         self.send(0,0x81,b'x');self.assertEqual(self.packets()[-1][7],0x0b);self.lib.model_clear();first=self.frames(self.cid,0x81,bytes(100))[0];self.lib.hid_receive(first);self.send(0xffffffff,0x86,b'abcdefgh');self.assertEqual(self.packets()[-1][7],6)
 
@@ -40,7 +46,11 @@ class TransportPowerTests(TransportTests):
     @classmethod
     def setUpClass(cls):
         from config import workspace_init
-        workspace_init();out=BUILD/'host/libtransport-power.so';subprocess.run(['cc','-std=c11','-shared','-fPIC','-Wl,-Bsymbolic','-Wl,--no-undefined','-fsanitize=undefined','-I'+str(ROOT/'source'),str(ROOT/'source/codec.c'),str(ROOT/'source/transport.c'),str(ROOT/'tests/transport_model.c'),'-o',str(out)],check=True);cls.lib=ctypes.CDLL(str(out))
+        workspace_init();out=BUILD/'host/libtransport-power.so';out.parent.mkdir(parents=True,exist_ok=True);subprocess.run(['cc','-std=c11','-shared','-fPIC','-Wl,-Bsymbolic','-Wl,--no-undefined','-fsanitize=undefined','-I'+str(ROOT/'source'),str(ROOT/'source/codec.c'),str(ROOT/'source/transport.c'),str(ROOT/'tests/transport_model.c'),'-o',str(out)],check=True);cls.lib=ctypes.CDLL(str(out))
+    def test_hid_cleanup_retains_ownership_without_servicing_new_requests(self):
+        self.send(self.cid,0x90,b'\x04');self.assertEqual(self.lib.model_cleanup_owner(),1);self.assertEqual(self.lib.model_cleanup_services(),0)
+    def test_card_cleanup_retains_ownership_without_servicing_new_requests(self):
+        self.assertEqual(self.lib.transport_external_begin(),1);self.lib.transport_external_end();self.assertEqual(self.lib.model_cleanup_owner(),2);self.assertEqual(self.lib.model_cleanup_services(),0);self.assertEqual(self.lib.usb_is_executing(),0)
     def test_status_requests_stay_at_idle_frequency(self):
         for command,payload in ((0x90,b'\x04'),(0xc0,b'\x00')):
             self.send(self.cid,command,payload);self.assertEqual(self.lib.model_command_power(),0);self.assertEqual(self.lib.power_is_active(),0)

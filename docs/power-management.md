@@ -1,6 +1,6 @@
 # Power management
 
-Idle work, USB enumeration and status requests run at 80 MHz. FIDO and smart-card processing can raise the CPU frequency to 240 MHz within the thermal limit. Presence and transport waits use 80 MHz and restore the interrupted operation’s frequency afterward. Idle waits gate the CPU clock until USB or a one-shot timer interrupt arrives. CPU1 and unused peripheral/radio clocks remain disabled. Automatic Light-sleep and Deep-sleep are disabled to keep USB available.
+Idle work, USB enumeration and status requests run at 80 MHz. FIDO and smart-card processing can raise the CPU frequency to 240 MHz within the thermal limit. Presence and transport waits use 80 MHz and restore the interrupted operation’s frequency afterward. Idle waits gate the CPU clock until USB or a one-shot timer interrupt arrives. SRAM, ROM, cache tags and MMU use automatic clock gating. CPU1 and unused peripherals remain disabled; the radio power domain is isolated and powered down. The entropy source and temperature sensor are powered only while sampling. Automatic Light-sleep and Deep-sleep are disabled to keep USB available.
 
 USB suspend cancels active authorization, clears sessions and turns off the status LED. Resume restores the normal status indication.
 

@@ -13,6 +13,7 @@ int s3_ec_verify(unsigned curve,const uint8_t *public_key,const uint8_t *hash,si
 int s3_ecdh(unsigned curve,const uint8_t *private_key,const uint8_t *peer,uint8_t *secret);
 int s3_scalar_reduce(unsigned curve,const void *input,size_t size,uint8_t *scalar);
 int s3_scalar_add(unsigned curve,const uint8_t *a,const uint8_t *b,uint8_t *scalar);
+int s3_modmul(const void *a,const void *b,const void *modulus,size_t size,void *output);
 int s3_point_add(unsigned curve,const uint8_t *a,const uint8_t *b,uint8_t *point);
 int s3_digest(mbedtls_md_type_t type,const void *input,size_t size,uint8_t *output);
 int s3_hmac(mbedtls_md_type_t type,const void *key,size_t key_size,const void *input,size_t size,uint8_t *output);

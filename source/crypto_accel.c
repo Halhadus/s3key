@@ -12,7 +12,7 @@
 #include "bearssl_block.h"
 static unsigned busy;
 static int acquire(void) { if(busy || crypto_fault) return 0;busy=1;return 1; }
-static void release(int ok) { if(!ok) crypto_fault=1;busy=0; }
+static void release(int ok) { if(!ok) crypto_fault=1;busy=0;s3_accelerator_progress(); }
 static int idle(uintptr_t address,uint32_t mask,uint32_t expected,unsigned us) { uint64_t end=s3_time_us()+us;do { if((s3_read(address)&mask)==expected) return 1; }while(s3_time_us()<end);return 0; }
 static void clear_words(uintptr_t address,unsigned count) { for(unsigned i=0;i<count;i++) s3_write(address+4*i,0); }
 static void aes_enable(void) { SYSTEM.perip_clk_en1.crypto_aes_clk_en=1;SYSTEM.perip_rst_en1.crypto_aes_rst=1;SYSTEM.perip_rst_en1.crypto_aes_rst=0;SYSTEM.perip_rst_en1.crypto_ds_rst=0; }

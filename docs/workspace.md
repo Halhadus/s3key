@@ -53,9 +53,3 @@ Preserve this workspace when moving the checkout; signing keys and device backup
 `tools/keys.py` creates missing signing keys as encrypted PKCS#8 files and leaves existing files intact. Passphrases must contain at least 12 bytes. The signing keys must match the authorities trusted by the installed firmware and boot chain. Per-device HMAC roots must not be reused between devices. Credential reset does not replace these firmware/hardware trust authorities.
 
 Back up private keys and encrypted credential archives separately from source packages. Decrypted archive JSON contains private credentials. Use separate workspaces for disposable test authority and device authority.
-
-## Build and temporary-file placement
-
-Board settings, the generated owner public-key header and signed artifacts stay under `build/firmware`.
-
-Source-package application checks file hashes before replacement and backs up changed source paths under `backups/source-*`. It preserves the workspace and Git index.

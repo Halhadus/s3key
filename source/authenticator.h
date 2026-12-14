@@ -133,6 +133,7 @@ void ctap_poll(uint32_t now);
 
 #define LARGE_BLOB_SIZE BLOB_BANK_SIZE
 extern unsigned storage_blob_staging;
+void *platform_blob_buffer(void);
 int storage_blob_reload(void);
 int storage_blob_begin(unsigned total);
 int storage_blob_write(unsigned offset,const void *p,unsigned n);

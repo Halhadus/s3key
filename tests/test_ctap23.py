@@ -19,6 +19,20 @@ class CapabilityTests(unittest.TestCase):
             self.assertEqual(int(error.exception.code),0x30)
         first=self.ctap.get_assertion(rp,digest);self.assertEqual(first.number_of_credentials,2);second=self.ctap.get_next_assertion();self.assertNotEqual(first.credential,second.credential)
         with self.assertRaises(CtapError):self.ctap.get_next_assertion()
+    def test_browser_make_credential_false_hmac_secret_and_ordered_algorithms(self):
+        rp='browser-compat.invalid';algorithms=[{'alg':value,'type':'public-key'} for value in (-7,-8,-35,-36,-37,-257,-47)];digest=hashlib.sha256(b'browser-compat').digest()
+        for use_pin in (False,True):
+            if use_pin:ClientPin(self.ctap).set_pin('123456')
+            for enabled in (None,False,True):
+                with self.subTest(pin=use_pin,hmac_secret=enabled):
+                    pin=ClientPin(self.ctap);kwargs={};extensions=None if enabled is None else {'hmac-secret':enabled}
+                    if use_pin:
+                        token=pin.get_pin_token('123456',ClientPin.PERMISSION.MAKE_CREDENTIAL,rp);kwargs={'pin_uv_protocol':pin.protocol.VERSION,'pin_uv_param':pin.protocol.authenticate(token,digest)}
+                    created=self.ctap.make_credential(digest,{'id':rp},{'id':bytes([int(use_pin),2 if enabled is None else int(enabled)]),'name':'browser user','displayName':'browser user'},algorithms,extensions=extensions,options={'rk':False},**kwargs);credential=created.auth_data.credential_data;self.assertEqual(credential.public_key[3],-7);credential.public_key.verify(created.auth_data+digest,created.att_stmt['sig']);self.assertEqual(created.auth_data.extensions or {},{'hmac-secret':True} if enabled else {});self.assertEqual(bool(created.auth_data.flags&0x80),enabled is True)
+                    kwargs={}
+                    if use_pin:
+                        token=pin.get_pin_token('123456',ClientPin.PERMISSION.GET_ASSERTION,rp);kwargs={'pin_uv_protocol':pin.protocol.VERSION,'pin_uv_param':pin.protocol.authenticate(token,digest)}
+                    assertion=self.ctap.get_assertion(rp,digest,[{'type':'public-key','id':credential.credential_id}],**kwargs);credential.public_key.verify(assertion.auth_data+digest,assertion.signature)
     def test_boolean_extension_flags_distinguish_absent_false_true_and_wrong_types(self):
         from fido2.ctap2 import PinProtocolV1
         ClientPin(self.ctap).set_pin('123456');rp='boolean-flags.invalid';digest=bytes(32);flags=('hmac-secret','minPinLength','pinComplexityPolicy','thirdPartyPayment')

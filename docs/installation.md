@@ -31,7 +31,7 @@ workspace/env/python/bin/python tools/keys.py
 workspace/env/python/bin/python tools/build.py
 ```
 
-Setup installs the pinned Xtensa compiler under the workspace. The build verifies its source manifest, crypto entry points, signatures and image size. `tools/keys.py` creates missing update-owner, current Secure Boot and standby Secure Boot keys as encrypted PKCS#8 files; existing private files are validated and retained.
+Setup installs the pinned Xtensa compiler under the workspace. The build verifies its source manifest, crypto entry points, signatures and image size. `tools/keys.py` creates missing update-owner, current Secure Boot and standby Secure Boot keys as encrypted PKCS#8 files.
 
 The image is `workspace/build/firmware/s3key.bin`. The build directory also contains the bootloader, partition table and initial OTA data. Native USB requires GPIO19/20 wiring. Verify Flash/PSRAM mode, presence GPIO and LED settings against [hardware](hardware.md).
 

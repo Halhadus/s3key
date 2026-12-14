@@ -20,7 +20,7 @@ class UsbRuntimeTests(unittest.TestCase):
         for _ in range(8):self.lib.transport_service()
         self.assertEqual(self.lib.model_usb_value(5),8)
     def test_descriptor_version_and_configuration_index(self):
-        self.lib.tud_descriptor_device_cb.restype=ctypes.c_void_p;self.lib.tud_descriptor_configuration_cb.restype=ctypes.c_void_p;descriptor=ctypes.string_at(self.lib.tud_descriptor_device_cb(),18);self.assertEqual(descriptor[12:14],b'\x00\x02');self.assertTrue(self.lib.tud_descriptor_configuration_cb(0));self.assertFalse(self.lib.tud_descriptor_configuration_cb(1))
+        self.lib.tud_descriptor_device_cb.restype=ctypes.c_void_p;self.lib.tud_descriptor_configuration_cb.restype=ctypes.c_void_p;descriptor=ctypes.string_at(self.lib.tud_descriptor_device_cb(),18);self.assertEqual(descriptor[12:14],b'\x01\x02');self.assertTrue(self.lib.tud_descriptor_configuration_cb(0));self.assertFalse(self.lib.tud_descriptor_configuration_cb(1))
     def test_idle_wakeup_does_not_create_active_work(self):
         self.lib.transport_wait(5000);self.assertEqual(self.lib.model_usb_value(6),0);self.assertEqual(self.lib.model_usb_value(7),0)
     def test_active_wait_lowers_frequency_and_restores_only_previous_work(self):

@@ -17,6 +17,9 @@ class StorageAuthenticationTests(unittest.TestCase):
     def setUp(self):self.lib=protocol.APP;self.lib.host_init()
     def image(self):
         out=ctypes.create_string_buffer(SIZE);self.assertEqual(self.lib.host_raw_read(BASE,out,SIZE),1);return out.raw
+    def test_blob_staging_uses_platform_memory_and_scrubs_on_abort(self):
+        self.lib.platform_blob_buffer.restype=ctypes.c_void_p;pointer=self.lib.platform_blob_buffer();self.assertTrue(pointer);self.assertEqual(self.lib.storage_blob_begin(17),1);self.assertEqual(self.lib.storage_blob_write(0,b'X'*17,17),1);self.assertEqual(ctypes.string_at(pointer,17),b'X'*17);self.lib.storage_blob_abort();self.assertEqual(ctypes.string_at(pointer,32768),bytes(32768));self.assertEqual(self.lib.storage_blob_write(0,b'X',1),0)
+
     def test_sector_and_record_tags_match_independent_hmac(self):
         protocol.registration(rk=True);image=self.image();key=hmac.digest(b'G'*32,b'S3Key-journal-auth-v3','sha256');seen=set();count=0
         for sector,at,header,index,payload,tag in records(image):

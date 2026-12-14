@@ -16,7 +16,8 @@ SECTIONS {
     __heap_start = ALIGN(__bss_end,16);
     __stack_top = 0x3fcd7e00;
     __stack_bottom = __stack_top - 24576;
-    __heap_end = __stack_bottom;
+    __stack_guard_start = __stack_bottom - 256;
+    __heap_end = __stack_guard_start;
     /DISCARD/ : { *(.note.GNU-stack .comment) }
 }
 ASSERT(__heap_end - __heap_start >= 32768, "Internal heap is too small")

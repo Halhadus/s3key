@@ -21,7 +21,7 @@ int credential_decode(const uint8_t *id,unsigned n,const uint8_t rp[32],Credenti
     memcpy(c->id,id,64);memcpy(c->private_key,d,32);memcpy(c->rp,rp,32);c->algorithm=(id[3]&4)?2:!!(id[2]&8);c->has_payment=!!(id[2]&16);c->resident=id[2]&1;c->has_hmac=!!(id[2]&2);c->has_large=!!(id[2]&4);c->protection=id[3]&3;c->used=1;c->id_len=64;c->external=!!(id[2]&64);credential_secrets(c);wipe(d,32);wipe(tag,16);return 1;
 }
 int credential_open(const uint8_t *id,unsigned n,const uint8_t rp[32],Credential *c) {
-    wipe(c,sizeof(*c));if(!n || n>1023) return 0;for(unsigned i=0;i<FIDO_SLOTS;i++) if(credential_used(i) && equal(credential_rp(i),rp,32) && credential_match(i,id,n)) return credential_read(i,c);
+    wipe(c,sizeof(*c));if(!n || n>1023) return 0;for(unsigned i=0;i<FIDO_SLOTS;i++) if(credential_used(i) && credential_match(i,id,n) && equal(credential_rp(i),rp,32)) return credential_read(i,c);
     if(n==64 && !(id[2]&1)) return credential_decode(id,n,rp,c);return 0;
 }
 void credential_write_id(Writer *w,const Credential *c) { unsigned n=c->id_len?c->id_len:64;cb_head(w,2,n);uint8_t part[64];for(unsigned at=0;at<n;at+=sizeof(part)) { unsigned z=n-at;if(z>sizeof(part)) z=sizeof(part);if(!credential_id_read(c,at,part,z)) { w->bad=1;break; }cb_copy(w,part,z); }wipe(part,sizeof(part)); }

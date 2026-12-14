@@ -13,7 +13,7 @@ The firmware runs on CPU0 with a local startup, interrupt dispatcher, allocator 
 | `transport.c` | CTAPHID framing, channels, cancellation and shared request ownership |
 | `ccid.c`, `ccid_usb.c` | CCID frames, card/APDU state and USB class integration |
 | `smartcard.c`, `openpgp.c`, `piv.c`, `oath.c` | ISO APDU dispatch and application authorization |
-| `objects.c`, `card_keys.c` | Authenticated object journal and application key operations |
+| `objects.c`, `card_keys.c`, `card_ds.c` | Authenticated object journal and application key operations |
 | `usb_app.c`, `led.c` | USB descriptors/OTG and GPIO/RMT status output |
 | `crypto_core.c`, `crypto_service.c`, `crypto_adapters.c` | Randomness, crypto APIs and hardware adapters |
 | `credential_signing.c`, `monocypher_sha512.c`, `arkg.c` | Ed25519, SHA-512 adapter and ARKG |
@@ -39,7 +39,7 @@ The firmware runs on CPU0 with a local startup, interrupt dispatcher, allocator 
 
 The Flash layout is defined by `source/layout.h` and `partitions.csv`. Build verification checks source constants and the compiled table. The bootloader accepts this five-partition layout and selects between the two application slots. The encrypted `credentials` partition contains the journal and both Blob banks. The encrypted `objects` partition stores OpenPGP/PIV/OATH keys, certificates, PIN verifiers and counters; FIDO operations and reset cannot write it. Application OTA preserves both data partitions.
 
-Protocol secrets, request buffers and Mbed TLS allocations use internal memory. Flash/PSRAM encryption is enabled.
+Protocol secrets, request buffers and Mbed TLS allocations use internal memory. The 32 KiB Large Blob staging buffer uses encrypted PSRAM and is cleared when the transfer ends or is aborted.
 
 ## Request processing
 
@@ -49,7 +49,7 @@ Only one request owns the authenticator at a time. [USB transport arbitration](u
 
 PIN tokens carry permissions, lifetime and optional RP binding. Management/assertion continuations expire and are invalidated by incompatible requests. A disconnect after publication can leave a committed operation without a host acknowledgment.
 
-The event loop waits for USB events and pending deadlines. CPU frequency and thermal limits are described in [power management](power-management.md). The runtime configures the watchdog, stack guard and locked memory permissions. The radio stacks, network services and unrelated USB classes are excluded.
+The event loop waits for USB events and pending deadlines. CPU frequency and thermal limits are described in [power management](power-management.md). The runtime configures the watchdog, stack guard and [memory protection](../SECURITY.md#runtime). The radio stacks, network services and unrelated USB classes are excluded.
 
 ## Credential representation
 

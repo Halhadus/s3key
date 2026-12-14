@@ -10,7 +10,7 @@ static uint8_t rx[MAX_MSG],response[MAX_MSG+80];
 static unsigned first_channel=1,last_channel,active,command,total,used,sequence,executing,cancelled,committed,pending,resync,reset_deferred;
 static uint8_t nonce[8];
 static uint32_t at,keepalive_at;
-static unsigned waiting;
+static unsigned waiting,keepalive_status,response_started;
 static int known(unsigned cid) { return cid>=first_channel && cid<=last_channel && cid!=UINT32_MAX; }
 static void header(uint8_t b[64],unsigned cid,unsigned cmd,unsigned n) { memset(b,0,64);putbe32(b,cid);b[4]=cmd;b[5]=n>>8;b[6]=n; }
 static void error(unsigned cid,unsigned code) { uint8_t b[64];header(b,cid,0xbf,1);b[7]=code;hid_send(b); }
@@ -18,10 +18,11 @@ static int send_message(unsigned cid,unsigned cmd,const void *data,unsigned n) {
 void hid_reset(void) { if(executing) { cancelled=reset_deferred=1;return; }first_channel=last_channel+1;active=used=total=pending=resync=waiting=0;session_reset(); }
 int operation_cancelled(void) { return executing && cancelled; }
 int operation_commit(void) { if(executing && !committed) { platform_poll();if(cancelled) return 0;committed=1; }return 1; }
-void presence_status(int value) { waiting=value;
+void presence_status(int value) { unsigned previous=waiting;waiting=!!value;
 #ifndef HOST_TEST
 led_presence(value);
 #endif
+if(previous!=waiting) transport_progress();
 }
 int usb_is_executing(void) { return executing; }
 void hid_receive(const uint8_t b[64]) {
@@ -40,7 +41,7 @@ void hid_poll(void) {
     if(reset_deferred) { reset_deferred=0;active=pending=resync=0;session_reset();storage_load(); }
     if(resync) { resync=0;session_reset();command=0x86;total=used=8;memcpy(rx,nonce,8);pending=1; }
     if(!pending) { if(active && (uint32_t)(ticks()-at)>750) { error(active,5);active=0; }return; }
-    pending=0;executing=1;committed=cancelled=0;keepalive_at=ticks();unsigned n=0,cid=active;
+    pending=0;executing=1;committed=cancelled=0;keepalive_at=ticks();keepalive_status=response_started=0;unsigned n=0,cid=active;
 #ifndef HOST_TEST
     power_active(command==0x83 || (command==0x90 && total && rx[0]!=4) || (command==0xc0 && total && rx[0]!=0));
 #endif
@@ -51,30 +52,31 @@ void hid_poll(void) {
         ctap_channel(cid);n=command==0x90?ctap_request(rx,total,response):command==0x83?u2f_request(rx,total,response):update_request(rx,total,response);
         if(cancelled && !committed) { session_reset();storage_load();response[0]=0x2d;n=1; }
     }else error(cid,1);
-    if(n || command==0x81 || (command==0x88 && !total)) send_message(cid,command,response,n);
-done:
+    response_started=1;if(n || command==0x81 || (command==0x88 && !total)) send_message(cid,command,response,n);
+done: response_started=1;
 #ifndef HOST_TEST
     platform_crypto_cleanup();power_active(0);
 #endif
     wipe(rx,sizeof(rx));wipe(response,sizeof(response));executing=waiting=0;if(!resync) active=used=total=0;
 }
 unsigned transport_next_ms(void) { if(pending || resync || reset_deferred) return 0;return active?deadline_ms(ticks(),at,751):UINT32_MAX; }
-void platform_poll(void) { transport_service();
+void transport_progress(void) { if(executing && response_started) return;transport_service();if(executing==2) ccid_keepalive();unsigned status=waiting?2:1;if(executing==1 && !response_started && !reset_deferred && (status!=keepalive_status || (uint32_t)(ticks()-keepalive_at)>=100)) { uint8_t b[64];header(b,active,0xbb,1);b[7]=status;if(hid_send(b)) { keepalive_at=ticks();keepalive_status=status; } } }
+void platform_poll(void) { transport_progress();
 #ifndef HOST_TEST
 power_poll();
 #endif
-if(executing==2) ccid_keepalive();if(executing==1 && (uint32_t)(ticks()-keepalive_at)>=100 && !reset_deferred) { uint8_t b[64];header(b,active,0xbb,1);b[7]=waiting?2:1;hid_send(b);keepalive_at=ticks(); } }
+}
 void usb_app_poll(void) { platform_poll();hid_poll();ccid_poll(); }
 void session_reset(void) { ctap_reset_session(); }
 
-int transport_external_begin(void) { if(active || pending || executing || resync || reset_deferred) return 0;executing=2;cancelled=committed=waiting=0;ctap_channel(0xfffffffe);
+int transport_external_begin(void) { if(active || pending || executing || resync || reset_deferred) return 0;executing=2;response_started=0;cancelled=committed=waiting=0;ctap_channel(0xfffffffe);
 #ifndef HOST_TEST
 power_active(1);
 #endif
 return 1; }
 void transport_external_cancel(void) { if(executing==2) cancelled=1; }
-void transport_external_end(void) { if(executing!=2) return;executing=waiting=0;
+void transport_external_end(void) { if(executing!=2) return;response_started=1;
 #ifndef HOST_TEST
 platform_crypto_cleanup();power_active(0);
 #endif
-if(reset_deferred) { reset_deferred=0;session_reset();storage_load(); } }
+if(reset_deferred) { reset_deferred=0;session_reset();storage_load(); }executing=waiting=0; }

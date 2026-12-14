@@ -103,6 +103,7 @@ def main(argv=None,ask=None,emit=print):
         p=sub.add_parser(action);p.add_argument('name')
     add=sub.add_parser('add');add.add_argument('name');add.add_argument('--type',choices=['totp','hotp'],default='totp');add.add_argument('--algorithm',choices=['sha1','sha256','sha512'],default='sha1');add.add_argument('--digits',choices=[6,7,8],type=int,default=6);add.add_argument('--counter',type=int,default=0);add.add_argument('--touch',action='store_true')
     gen=sub.add_parser('generate');gen.add_argument('slot',type=lambda n:int(n,16));gen.add_argument('--algorithm',choices=['rsa1024','rsa2048','rsa3072','rsa4096','p256','p384','ed25519','x25519'],default='p256');gen.add_argument('--pin-policy',choices=['never','once','always'],default='once');gen.add_argument('--touch',action='store_true');gen.add_argument('--output',type=Path,required=True);gen.add_argument('--management-algorithm',choices=['3des','aes128','aes192','aes256'])
+    ds=sub.add_parser('import-ds');ds.add_argument('slot',type=lambda n:int(n,16));ds.add_argument('input',type=Path);ds.add_argument('--pin-policy',choices=['never','once','always'],default='once');ds.add_argument('--touch',action='store_true');ds.add_argument('--management-algorithm',choices=['3des','aes128','aes192','aes256'])
     args=parser.parse_args(argv);connection=Pcsc(args.reader)
     try:
         session=Session(connection,args.application)
@@ -113,6 +114,15 @@ def main(argv=None,ask=None,emit=print):
             data=args.input.read_bytes() if args.input else b'';reply=session.command(*header[1:],data=data)
             if args.output:args.output.write_bytes(reply)
             else:emit(reply.hex())
+        elif args.command=='import-ds':
+            fields=parse(args.input.read_bytes());values=dict(fields)
+            if len(values)!=len(fields) or set(values)!={0x90,0x91,0x92} or len(values[0x90])!=1604 or len(values[0x91]) not in (128,256,384,512) or not 1<=len(values[0x92])<=4:raise ValueError('Invalid DS identity')
+            if args.application=='piv':
+                key=bytes.fromhex(ask('Management key, hex (empty for factory default): ') or '0102030405060708'*3);session.piv_management(key,{'3des':3,'aes128':8,'aes192':10,'aes256':12}.get(args.management_algorithm));session.command(0xf3,0,args.slot,args.input.read_bytes()+tlv(0xaa,bytes([{'never':1,'once':2,'always':3}[args.pin_policy]]))+tlv(0xab,bytes([2 if args.touch else 1])))
+            elif args.application=='openpgp':
+                if args.slot not in (1,2,3,4) or len(values[0x91])==128:raise ValueError('OpenPGP DS requires slot 1–4 and RSA-2048/3072/4096')
+                session.command(0x20,0,0x83,ask('Admin PIN: ').encode());session.command(0xf3,args.slot,0,args.input.read_bytes()+(tlv(0xab,b'\x01') if args.touch else b''))
+            else:raise ValueError('DS identities are available for OpenPGP and PIV')
         elif args.application=='openpgp' and args.command=='info':
             emit(json.dumps({'aid':session.command(0xca,0,0x4f).hex(),'pin_status':session.command(0xca,0,0xc4).hex(),'fingerprints':session.command(0xca,0,0xc5).hex()},indent=2))
         elif args.application=='piv':
