@@ -13,7 +13,7 @@ static int visible(unsigned slot,unsigned protocol) { PinProtocol *t=&protocols[
 static unsigned manage_credentials(const uint8_t *p,unsigned n,uint8_t *out) {
     unsigned sub,protocol=0;if(!integer(p,n,1,&sub)) { management_type=0;return 0x14; }if(sub!=3 && sub!=5) management_type=0;if(sub<1 || sub>7) return 0x3e;
     if(sub!=3 && sub!=5) { int status=management_authorize(p,n,sub,10,4,&protocol);if(status) return status;management_protocol=protocol;management_at=ticks(); }
-    else { protocol=management_protocol;if(!management_type || (!management_persistent && !token_live(protocol)) || (uint32_t)(ticks()-management_at)>30000 || management_type!=(sub==3?1:2)) return 0x30; }
+    else { protocol=management_protocol;if(!management_type || (!management_persistent && !token_live(protocol)) || (uint32_t)(ticks()-management_at)>30000 || management_type!=(sub==3?1:2)) return 0x30;management_at=ticks(); }
     Writer w={out+1,out+MAX_MSG,0};Cbor params,v;const uint8_t *m=0;unsigned len=0;if(cbor_find(p,n,2,&params) && !map_range(&params,p+n,&m,&len)) return 0x12;
     if(sub==1) { unsigned used=0;for(unsigned i=0;i<FIDO_SLOTS;i++) used+=visible(i,protocol);cb_head(&w,5,2);cb_int(&w,1);cb_int(&w,used);cb_int(&w,2);cb_int(&w,credential_remaining());return result(&w,out); }
     if(sub==2 || sub==4) {

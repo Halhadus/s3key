@@ -122,7 +122,13 @@ class CtapTests(unittest.TestCase):
     def test_authorization_consumed_after_presence(self):
         setpin();tok=token();cid,_,_=registration(tok=tok);self.assertEqual(assertion(cid,tok)[0][0],0x33);tok=token();dec(assertion(cid,tok)[0]);self.assertEqual(assertion(cid,tok)[0][0],0x33)
     def test_counter_lease_reduces_flash_writes_and_survives_reboot(self):
-        cid,_,_=registration();first=dec(assertion(cid)[0]);before=flash(APP,0x2a0000,0x120000);second=dec(assertion(cid)[0]);self.assertEqual(flash(APP,0x2a0000,0x120000),before);a=int.from_bytes(first[2][33:37],'big');b=int.from_bytes(second[2][33:37],'big');self.assertGreater(b,a);APP.host_reboot();third=dec(assertion(cid)[0]);self.assertGreater(int.from_bytes(third[2][33:37],'big'),b)
+        cid,_,_=registration();first=dec(assertion(cid)[0]);before=flash(APP,0x120000,0x120000);second=dec(assertion(cid)[0]);self.assertEqual(flash(APP,0x120000,0x120000),before);a=int.from_bytes(first[2][33:37],'big');b=int.from_bytes(second[2][33:37],'big');self.assertGreater(b,a);APP.host_reboot();third=dec(assertion(cid)[0]);self.assertGreater(int.from_bytes(third[2][33:37],'big'),b)
+    def test_management_continuation_tracks_idle_time_between_requests(self):
+        for i in range(3):registration(uid=bytes([i]),rp=f'{i}.example',rk=True)
+        setpin();tok=token(permissions=4,rp=None);self.assertEqual(dec(management(tok,2))[5],3)
+        APP.host_advance(20000);self.assertIn(3,dec(management(tok,3)))
+        APP.host_advance(20000);self.assertIn(3,dec(management(tok,3)))
+        self.assertEqual(dec(management(tok,2))[5],3);APP.host_advance(30001);self.assertEqual(management(tok,3)[0],0x30)
     def test_reset_window(self):
         available=dec(t.ctap(4))[20];registration();APP.host_advance(10001);self.assertEqual(t.ctap(7)[0],0x30);APP.host_reboot();dec(t.ctap(7));self.assertEqual(dec(t.ctap(4))[20],available)
     def test_reset_window_cannot_reopen_when_uptime_wraps(self):

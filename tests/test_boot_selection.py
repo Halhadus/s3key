@@ -17,3 +17,10 @@ class BootSelectionTests(unittest.TestCase):
         for error in (1,2,3):self.lib.model_selection_reset(error);self.assertEqual(self.lib.model_selection_load(0),0)
     def test_fallback_to_new_candidate_keeps_startup_confirmation(self):
         self.lib.model_selection_record(0,1,0);self.lib.model_selection_record(1,2,1);self.assertEqual(self.lib.model_selection_load(0),1);self.assertEqual(self.lib.model_selection_value(2),0);self.assertEqual(self.lib.model_selection_value(5),1);self.assertEqual(self.lib.model_selection_value(6),3)
+    def test_rejected_slot_is_not_republished(self):
+        for state in (3,4):
+            self.lib.model_selection_reset(0);self.lib.model_selection_record(0,1,2);self.lib.model_selection_record(1,2,state);self.assertEqual(self.lib.model_selection_load(1),0);self.assertEqual(self.lib.model_selection_value(0),0);self.assertEqual(self.lib.model_selection_load(0),1)
+    def test_unrecorded_fallback_preserves_rejected_record(self):
+        self.lib.model_selection_record(0,2,4);self.assertEqual(self.lib.model_selection_load(0),1);self.assertEqual(self.lib.model_selection_value(5),4);self.assertEqual(self.lib.model_selection_load(1),0)
+    def test_newer_rejection_supersedes_older_record_for_same_slot(self):
+        self.lib.model_selection_record(0,1,2);self.lib.model_selection_record(1,3,4);self.assertEqual(self.lib.model_selection_value(2),2);self.assertEqual(self.lib.model_selection_load(0),0)

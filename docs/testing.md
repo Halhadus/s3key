@@ -33,7 +33,8 @@ The complete native suite contains the following test areas:
 | Presence | Button/touch equivalence, release/debounce/hold timing, cancellation, input exclusion and touch-driver calibration/sample freshness |
 | Power management | CPU frequency limits, temperature sampling/hysteresis, sensor failures, peripheral activity and USB suspend/resume |
 | CCID | Activation/select, short/extended APDUs, command/response chaining, malformed input, busy, abort and time extension |
-| Smart-card applications | OpenPGP/PIV/OATH APDUs, independent signature/key-agreement checks, PIN/management authentication, OATH RFC vectors, object-journal interruption and namespace isolation |
+| Smart-card applications | OpenPGP/PIV/OATH APDUs, independent signature/key-agreement checks, PIN/management authentication, OATH RFC vectors, OATH backup/restore, object-journal interruption and namespace isolation |
+| Password vault | Authentication, encrypted records, storage revisions, storage failures and interrupted record publication |
 | Updater | C updater with modeled image APIs, pre-erase authorization, digest/signature failures, exact descriptor/version matching and trusted downgrade acceptance, reserved-header validation and delayed reboot |
 | Startup/roots | Application entrypoint and bootloader guard, USB confirmation timing, failure rollback and mandatory purpose/read/write protection and USB ROM download lock failures |
 | Sealing/stack | Storage-master seal with independent HMAC/AES-CCM verification, authentication failure and preserved stack guard |

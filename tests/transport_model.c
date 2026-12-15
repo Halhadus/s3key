@@ -2,6 +2,7 @@
 #include "authenticator.h"
 #include "transport.h"
 static uint32_t now;
+static unsigned storage_loads,channel_switches;
 static uint8_t packets[256][64];
 static unsigned count,inject_cancel,keepalive_failures,slow_response,cleaning,cleanup_services,cleanup_owner;
 static uint32_t sent_at[256];
@@ -21,9 +22,18 @@ int hid_send(const uint8_t b[64]) { if(b[4]==0xbb && keepalive_failures) { keepa
 int transport_mounted(void) { return 1; }
 void transport_service(void) { if(cleaning) cleanup_services++;if(inject_cancel) { uint8_t b[64]={0};putbe32(b,inject_cancel);b[4]=0x91;inject_cancel=0;hid_receive(b); }now++; }
 void transport_wait(unsigned ms) { now+=ms;transport_service(); }
+void vault_reset(void) {}
+void vault_channel_reset(uint32_t channel) { (void)channel; }
+void vault_poll(void) {}
+unsigned vault_next_ms(void) { return UINT32_MAX; }
+unsigned vault_request(uint32_t channel,const uint8_t *p,unsigned n,uint8_t *out) { capture_power();(void)channel;if(n && p[0]==0xfe) for(unsigned i=0;i<200;i++) platform_poll();out[0]=0x90;out[1]=0;memcpy(out+2,p,n);return n+2; }
 void ctap_reset_session(void) {}
-void ctap_channel(unsigned cid) { (void)cid; }
-int storage_load(void) { return 1; }
+void ctap_channel(unsigned cid) { (void)cid;channel_switches++; }
+unsigned model_channel_switches(void) { return channel_switches; }
+int storage_reload(void) { storage_loads++;return 1; }
+unsigned model_storage_loads(void) { return storage_loads; }
+void model_application_ready(int ready) { application_ready=ready; }
+void model_starting(int value) { application_ready=!value;boot_status=value?1:0; }
 int user_presence(unsigned timeout) { (void)timeout;platform_poll();return !operation_cancelled(); }
 unsigned ctap_request(const uint8_t *p,unsigned n,uint8_t *out) { capture_power();if(n && p[0]==0xfd) { presence_status(1);for(unsigned i=0;i<20;i++) transport_progress();presence_status(0);for(unsigned i=0;i<250;i++) transport_progress();out[0]=0;return 1; }if(n && p[0]==0xfc) { presence_status(1);transport_progress();presence_status(0);out[0]=0;return 1; }if(n && p[0]==0xfe) { for(unsigned i=0;i<200;i++) platform_poll();out[0]=operation_cancelled()?0x2d:0;return 1; }out[0]=0;memcpy(out+1,p,n);return n+1; }
 unsigned u2f_request(const uint8_t *p,unsigned n,uint8_t *out) { capture_power(); memcpy(out,p,n);return n; }

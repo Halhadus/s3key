@@ -5,6 +5,7 @@ import sys;sys.dont_write_bytecode=True
 import argparse,base64,getpass,hashlib,json,os
 from pathlib import Path
 import cbor2
+from config import RESIDENT_SLOTS
 from cryptography.hazmat.primitives import serialization,hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.asymmetric import ec,ed25519
@@ -30,7 +31,7 @@ def save(path,data):
 def header(count):
     h={1:MAGIC,3:os.urandom(16),4:os.urandom(9),5:{1:65536,2:3,3:4},6:count,7:'argon2id'};validate_header(h);return h
 def validate_header(h):
-    if not isinstance(h,dict) or any(type(k) is not int for k in h) or set(h)!={1,3,4,5,6,7} or h[1]!=MAGIC or h[7]!='argon2id' or not isinstance(h[3],bytes) or len(h[3])!=16 or not isinstance(h[4],bytes) or len(h[4])!=9 or type(h[6]) is not int or not 0<h[6]<=1088:raise ValueError('Unsupported archive header')
+    if not isinstance(h,dict) or any(type(k) is not int for k in h) or set(h)!={1,3,4,5,6,7} or h[1]!=MAGIC or h[7]!='argon2id' or not isinstance(h[3],bytes) or len(h[3])!=16 or not isinstance(h[4],bytes) or len(h[4])!=9 or type(h[6]) is not int or not 0<h[6]<=(RESIDENT_SLOTS+64):raise ValueError('Unsupported archive header')
     if not isinstance(h[5],dict) or any(type(k) is not int or type(v) is not int for k,v in h[5].items()) or h[5]!={1:65536,2:3,3:4}:raise ValueError('Unsupported KDF profile')
 def key_for(h,password):
     validate_header(h)
@@ -104,13 +105,13 @@ def to_json(record):
     if from_json(result)!=record:raise ValueError('Record cannot be represented without losing fields or changing its public key')
     return result
 def validate_records(rows):
-    if not isinstance(rows,list) or not 0<len(rows)<=1088:raise ValueError('Expected 1 to 1088 archive records')
+    if not isinstance(rows,list) or not 0<len(rows)<=(RESIDENT_SLOTS+64):raise ValueError(f'Expected 1 to {RESIDENT_SLOTS+64} archive records')
     seen=set();blob=bytearray();total=None
     for row in rows:
         to_json(row)
         if row[0]!=1:
             identity=(row[2],row[1])
-            if identity in seen or len(seen)>=1024:raise ValueError('Duplicate credential or resident slot limit exceeded')
+            if identity in seen or len(seen)>=RESIDENT_SLOTS:raise ValueError('Duplicate credential or resident slot limit exceeded')
             seen.add(identity)
         else:
             if row[1]!=len(blob) or total is not None and total!=row[2]:raise ValueError('Nonconsecutive Large Blob chunks')

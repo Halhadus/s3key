@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:public_suffix/public_suffix.dart';
+import 'package:s3key_client/core/uri_match.dart';
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async => DefaultSuffixRules.initFromString(await rootBundle.loadString('assets/public_suffix_list.dat')));
+  test('New browser login uses the site origin without query, fragment or credentials', () { expect(browserLoginDefaults('https://example.com:8443/login?token=secret#state'), {'name': 'example.com', 'uris': [{'uri': 'https://example.com:8443', 'match': 'default'}]}); expect(() => browserLoginDefaults('androidapp://org.example.app'), throwsFormatException); expect(() => browserLoginDefaults('https://alice:secret@example.com'), throwsFormatException); });
+  test('Base domains include country and private suffix rules', () async { expect(await matchesUri({'uri': 'https://example.co.uk', 'match': 'domain'}, 'https://login.example.co.uk/a'), true); expect(await matchesUri({'uri': 'https://alice.github.io', 'match': 'domain'}, 'https://bob.github.io'), false); expect(await matchesUri({'uri': 'https://example.com', 'match': 'domain'}, 'https://example.com.other.org'), false); });
+  test('Host, exact, prefix, regex and never remain distinct', () async { expect(await matchesUri({'uri': 'https://example.com:8443', 'match': 'host'}, 'http://example.com:8443/a'), true); expect(await matchesUri({'uri': 'https://example.com:8443', 'match': 'host'}, 'https://example.com/a'), false); expect(await matchesUri({'uri': 'https://example.com/a', 'match': 'exact'}, 'https://example.com/a?x=1'), false); expect(await matchesUri({'uri': 'https://example.com/a/', 'match': 'prefix'}, 'https://example.com/a/b'), true); expect(await matchesUri({'uri': r'^https://login\.example\.com/', 'match': 'regex'}, 'https://LOGIN.example.com/a'), true); expect(await matchesUri({'uri': 'https://example.com', 'match': 'never'}, 'https://example.com'), false); });
+  test('Android application identity and multiple URIs are independent', () async { final row = {'uris': [{'uri': 'androidapp://org.example.app', 'match': 'default'}, {'uri': 'https://example.com', 'match': 'exact'}]}; expect(await matchesEntry(row, 'androidapp://org.example.app'), true); expect(await matchesEntry(row, 'androidapp://org.example.other'), false); expect(await matchesEntry(row, 'https://example.com'), true); });
+  test('Equivalent domains affect base matching only', () async { final groups = equivalentDomains('example.com, example.org'); expect(await matchesUri({'uri': 'https://example.com', 'match': 'domain'}, 'https://login.example.org', 'domain', groups), true); expect(await matchesUri({'uri': 'https://example.com', 'match': 'exact'}, 'https://example.org', 'domain', groups), false); });
+}

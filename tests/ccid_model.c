@@ -2,24 +2,27 @@
 #include "authenticator.h"
 #include "ccid.h"
 static uint32_t now;
-static unsigned count,busy,cancelled,inject,keepalive_failures;
+static unsigned count,busy,cancelled,inject,keepalive_failures,channel_switches;
 static uint8_t packets[64][MAX_MSG+80];
 static unsigned lengths[64];
 static uint32_t packet_times[64];
 void model_keepalive_failures(unsigned n) { keepalive_failures=n; }
 unsigned model_packet_time(unsigned i) { return i<count?packet_times[i]:0; }
-int usb_configured=1,crypto_fault;
+int usb_configured=1,crypto_fault,application_ready=1,recovery_mode;
+unsigned boot_status;
+void model_starting(int value) { application_ready=!value;boot_status=value?1:0; }
 uint32_t ticks(void) { return now; }
 void model_advance(unsigned n) { now+=n; }
 void model_busy(unsigned n) { busy=n; }
 void model_abort(unsigned seq) { inject=seq+1; }
 unsigned model_count(void) { return count; }
 unsigned model_packet(unsigned i,uint8_t *out) { if(i>=count) return 0;memcpy(out,packets[i],lengths[i]);return lengths[i]; }
-void model_clear(void) { count=busy=cancelled=inject=keepalive_failures=0; }
+void model_clear(void) { count=busy=cancelled=inject=keepalive_failures=channel_switches=0; }
 void platform_poll(void) { now++;if(inject) { ccid_abort(0,inject-1);inject=0; }ccid_keepalive(); }
 void transport_wait(unsigned ms) { now+=ms; }
 int ccid_send(const uint8_t *p,unsigned n) { if(n==10 && (p[7]&0x80) && keepalive_failures) { keepalive_failures--;return 0; }if(count>=64) return 0;packet_times[count]=now;memcpy(packets[count],p,n);lengths[count++]=n;return 1; }
-int transport_external_begin(void) { cancelled=0;return !busy; }
+unsigned model_channel_switches(void) { return channel_switches; }
+int transport_external_begin(int switch_channel) { cancelled=0;if(!busy && switch_channel) channel_switches++;return !busy; }
 void transport_external_end(void) {}
 void transport_external_cancel(void) { cancelled=1; }
 void session_reset(void) {}

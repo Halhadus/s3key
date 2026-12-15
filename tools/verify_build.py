@@ -49,7 +49,8 @@ def verify(folder,signing_keys=None):
     boot_desc=json.loads((folder/'bootloader/project_description.json').read_text());boot_nm=Path(boot_desc['c_compiler']).with_name(Path(boot_desc['c_compiler']).name.removesuffix('gcc')+'nm');boot_symbols=subprocess.check_output([str(boot_nm),str(folder/'bootloader/bootloader.elf')],text=True)
     if ' T bootloader_after_init' not in boot_symbols:raise RuntimeError('Missing pre-provisioning bootloader guard')
     size=(folder/'s3key.bin').stat().st_size
-    if size>0x140000:raise RuntimeError('Application does not fit OTA slot')
+    from layout import MACROS
+    if size>MACROS['APP_SIZE']:raise RuntimeError('Application does not fit OTA slot')
     from config import WORKSPACE
     from signing import load_key,verify_rsa_signature
     signing_keys=signing_keys if signing_keys is not None else [load_key(WORKSPACE/'keys'/name) for name in ('secure-boot.pem','secure-boot-standby.pem')]

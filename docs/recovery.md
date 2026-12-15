@@ -50,15 +50,17 @@ Use a bootloader that establishes the required USB ROM download locks; replace i
 workspace/env/python/bin/python tools/recovery.py --application --device-id DEVICE --port PORT --write
 ```
 
-`--image` selects an existing signed application; otherwise the current build is used. The tool verifies its identity, version, layout and signing authority, then prepares separate ciphertext for `ota_0` at `0x20000`, `ota_1` at `0x160000`, and empty OTA-selection data at `0x10000`.
+`--image` selects an existing signed application; otherwise the current build is used. The tool verifies its identity, version, layout and signing authority, then prepares separate ciphertext for `ota_0` at `0x20000`, `ota_1` at `0x0a0000`, and empty OTA-selection data at `0x10000`.
 
-The tool writes both application slots before resetting OTA selection. Keep the device in ROM download until all writes finish, then reset with BOOT released. Empty OTA selection boots `ota_0`. Partition table and credential/object data are preserved.
+The tool writes both application slots before resetting OTA selection. Keep the device in ROM download until all writes finish, then reset with BOOT released. Empty OTA selection boots `ota_0`. The partition table and FIDO, vault and card data are preserved.
 
 To replace the bootloader and both application slots together:
 
 ```sh
 workspace/env/python/bin/python tools/recovery.py --bootloader --application --device-id DEVICE --port PORT --write
 ```
+
+`--initialize` also installs the partition table and clears FIDO, vault and card storage; it requires both `--bootloader` and `--application`.
 
 Both application slots are replaced using RSA trust and the device's XTS key. The owner manifest and application A/B fallback belong to the HID update flow; an interrupted UART write may require another recovery attempt.
 

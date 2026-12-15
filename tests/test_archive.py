@@ -17,14 +17,14 @@ class ArchiveTests(unittest.TestCase):
         self.lib.host_init();a,_,_=v.registration(uid=b'a',rk=True);b,_,_=v.registration(uid=b'b',rk=True);v.setpin();tok=v.token(permissions=4,rp=None);support.decoded(v.management(tok,7,{2:{'type':'public-key','id':a},3:{'id':b'a','name':'updated'}}))
         def state():
             out=ctypes.create_string_buffer(16);self.assertEqual(self.lib.storage_credential_state(out),1);return out.raw
-        before=state();support.decoded(v.management(tok,6,{2:{'type':'public-key','id':b}}));deleted=state();self.assertNotEqual(before,deleted);snapshot=v.flash(self.lib,0x2a0000,0x120000)
+        before=state();support.decoded(v.management(tok,6,{2:{'type':'public-key','id':b}}));deleted=state();self.assertNotEqual(before,deleted);snapshot=v.flash(self.lib,0x120000,0x168000)
         for reboot in (False,True):
             row,_=self.record();h,key,records=self.package([row]);client=self.client();client.begin(h,key,1);client.request(4,records[0][2]);self.assertEqual(state(),deleted)
             if reboot:self.lib.host_reboot()
             else:client.close(False)
             self.assertEqual(state(),deleted);self.assertEqual(self.lib.credential_count(),1);self.lib.host_reboot();self.assertEqual(state(),deleted)
         for budget in (0,1,4,12,16,19,20,32,64,128,512,4096):
-            self.lib.host_budget(ctypes.c_long(-1));self.lib.host_load(0x2a0000,snapshot,len(snapshot));self.lib.host_reboot();self.lib.host_budget(ctypes.c_long(budget));self.lib.storage_import_begin();self.lib.host_budget(ctypes.c_long(-1));self.lib.host_reboot();self.assertTrue(self.lib.host_storage_ok());self.assertEqual(state(),deleted)
+            self.lib.host_budget(ctypes.c_long(-1));self.lib.host_load(0x120000,snapshot,len(snapshot));self.lib.host_reboot();self.lib.host_budget(ctypes.c_long(budget));self.lib.storage_import_begin();self.lib.host_budget(ctypes.c_long(-1));self.lib.host_reboot();self.assertTrue(self.lib.host_storage_ok());self.assertEqual(state(),deleted)
     @classmethod
     def setUpClass(cls):cls.lib=ctypes.CDLL(str(build()));support.LIB=cls.lib
     def setUp(self):
@@ -58,6 +58,18 @@ class ArchiveTests(unittest.TestCase):
                 key.public_key().verify(result.signature,result.auth_data+h,ec.ECDSA(hashes.SHA256()))
             else:key.public_key().verify(result.signature,result.auth_data+h)
         self.lib.host_reboot();self.assertEqual(self.lib.credential_count(),4)
+    def test_maximum_import_capacity_survives_normalization_gc_and_reboot(self):
+        row,_=self.record(1023,-8);rows=[]
+        for i in range(512):rows.append({**row,1:i.to_bytes(2,'big')+bytes(1021),2:('%04d.'%i)+'r'*248,3:bytes([i&255])*64,4:'n'*64,5:'d'*64,10:bytes(64),14:'p'*64})
+        content=archive.encode([bytes(32748)]);blob=content+hashlib.sha256(content).digest()[:16];self.assertEqual(len(blob),32768);rows += [{0:1,1:at,2:len(blob),3:blob[at:at+512]} for at in range(0,len(blob),512)]
+        self.import_rows(rows);self.assertEqual(self.lib.credential_count(),512)
+        for i in range(400):self.lib.host_set_counter(i*64);self.assertEqual(self.lib.storage_commit(),1)
+        self.lib.host_reboot();self.assertTrue(self.lib.host_storage_ok());self.assertEqual(self.lib.credential_count(),512);self.assertEqual(self.lib.credential_remaining(),0)
+        out=ctypes.create_string_buffer(len(blob));self.assertEqual(self.lib.storage_blob_read(0,out,len(blob)),1);self.assertEqual(out.raw,blob)
+        for row in (rows[0],rows[511]):result,_=self.assertion(row);self.assertEqual(result.credential['id'],row[1]);self.assertEqual(result.user['id'],row[3])
+        header,key,encrypted=self.package([self.record(1023,-8)[0]]);client=self.client();client.begin(header,key,1)
+        with self.assertRaises(CtapError) as failure:client.request(4,encrypted[0][2])
+        self.assertEqual(int(failure.exception.code),0x28);client.close(False);self.lib.host_reboot();self.assertEqual(self.lib.credential_count(),512)
     def test_native_export_import_preserves_keys_ids_and_extension_secrets(self):
         client=self.client();client.request(1,b'\1');pin=ClientPin(self.ctap);token=pin.get_pin_token('123456',ClientPin.PERMISSION.MAKE_CREDENTIAL,'archive.invalid');h=bytes(32);created=self.ctap.make_credential(h,{'id':'archive.invalid'},{'id':b'user'},[{'alg':-7,'type':'public-key'}],extensions={'hmac-secret':True,'largeBlobKey':True},options={'rk':True},pin_uv_param=pin.protocol.authenticate(token,h),pin_uv_protocol=2);cid=created.auth_data.credential_data.credential_id
         client=self.client();header=archive.header(1);key=os.urandom(32);client.begin(header,key,0);cipher=client.request(3)[1];client.close(True);value={1:archive.encode(header),2:[[archive.PROTECTED,{5:header[4]+bytes(4)},cipher]]};record=archive.decrypt(value,header,key)[0];self.assertEqual(record[1],cid);self.assertEqual(record[9],created.large_blob_key);self.assertEqual(len(record[8]),64)
@@ -85,7 +97,7 @@ class ArchiveTests(unittest.TestCase):
         with self.assertRaises(CtapError):client.request(4,bytes(bad))
         self.assertEqual(self.lib.credential_count(),0)
     def test_vendor_discovery_and_authenticated_policy(self):
-        info=self.ctap.get_info();self.assertIn(archive.VENDOR,info.vendor_prototype_config_commands);self.assertEqual(info.max_msg_size,2048);self.assertEqual(info.max_cred_id_length,1023);self.assertEqual(info.max_cred_blob_length,64)
+        info=self.ctap.get_info();self.assertIn(archive.VENDOR,info.vendor_prototype_config_commands);self.assertEqual(info.max_msg_size,4096);self.assertEqual(info.max_cred_id_length,1023);self.assertEqual(info.max_cred_blob_length,64)
         pin=ClientPin(self.ctap);token=pin.get_pin_token('123456',ClientPin.PERMISSION.AUTHENTICATOR_CFG);params={1:archive.VENDOR,2:True};message=b'\xff'*32+b'\x0d\xff'+archive.encode(params);self.ctap.send_cbor(13,{1:255,2:params,3:2,4:pin.protocol.authenticate(token,message)});self.assertTrue(self.client().request(0)[1])
     def test_large_blob_and_credentials_share_the_final_commit(self):
         record,_=self.record();content=archive.encode([{'test':bytes(range(256))*8}]);blob=content+hashlib.sha256(content).digest()[:16];rows=[record]+[{0:1,1:i,2:len(blob),3:blob[i:i+512]} for i in range(0,len(blob),512)];header,key,encrypted=self.package(rows);client=self.client();client.begin(header,key,1)
@@ -98,7 +110,7 @@ class ArchiveTests(unittest.TestCase):
     def test_commit_read_failure_blocks_storage_until_validated_reboot(self):
         record,_=self.record();content=archive.encode([{'test':b'blob'}]);blob=content+hashlib.sha256(content).digest()[:16];h,key,encrypted=self.package([record,{0:1,1:0,2:len(blob),3:blob}]);client=self.client();client.begin(h,key,1)
         for row in encrypted:client.request(4,row[2])
-        self.lib.host_read_fault(0x3b0000,0x10000)
+        self.lib.host_read_fault(0x278000,0x10000)
         try:
             with self.assertRaises(CtapError) as error:client.close(True)
             self.assertEqual(int(error.exception.code),0x7f);self.assertFalse(self.lib.host_storage_ok())
@@ -131,9 +143,9 @@ class ArchiveTests(unittest.TestCase):
             self.assertEqual(self.lib.credential_count(),0)
     def test_atomic_commit_power_cuts_publish_all_or_none(self):
         import test_protocols as v
-        records=[self.record()[0],self.record()[0]];snapshot=v.flash(self.lib,0x2a0000,0x120000)
+        records=[self.record()[0],self.record()[0]];snapshot=v.flash(self.lib,0x120000,0x168000)
         for budget in (0,1,4,8,16,32,63,64,80,96,128,512,4096):
-            self.lib.host_load(0x2a0000,snapshot,len(snapshot));self.lib.host_reboot();client=self.client();h,key,rows=self.package(records);client.begin(h,key,1)
+            self.lib.host_load(0x120000,snapshot,len(snapshot));self.lib.host_reboot();client=self.client();h,key,rows=self.package(records);client.begin(h,key,1)
             for row in rows:client.request(4,row[2])
             self.lib.host_budget(ctypes.c_long(budget))
             try:client.close(True)

@@ -11,7 +11,7 @@ void ccid_poll(void);
 void ccid_keepalive(void);
 void ccid_abort(unsigned slot,unsigned sequence);
 int ccid_send(const uint8_t *packet,unsigned size);
-int transport_external_begin(void);
+int transport_external_begin(int switch_channel);
 void transport_external_end(void);
 void transport_external_cancel(void);
 void led_wink(void);

@@ -22,7 +22,7 @@ class ArchiveFormatTests(unittest.TestCase):
     def test_headers_reject_boolean_aliases_and_malformed_shapes(self):
         h=archive.header(1)
         self.assertEqual(set(h),{1,3,4,5,6,7})
-        for bad in ([],{**h,1:'OTHER'},{**h,2:True},{**h,6:True},{**h,6:0},{**h,6:1089},{**h,4:b'x'},{**h,5:[]},{**h,5:{True:65536,2:3,3:4}}):
+        for bad in ([],{**h,1:'OTHER'},{**h,2:True},{**h,6:True},{**h,6:0},{**h,6:577},{**h,4:b'x'},{**h,5:[]},{**h,5:{True:65536,2:3,3:4}}):
             with self.assertRaises(ValueError):archive.validate_header(bad)
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/'invalid.s3ka'
@@ -44,4 +44,9 @@ class ArchiveFormatTests(unittest.TestCase):
         with patch.object(client,'request',side_effect=CtapError(0x33)),self.assertRaises(CtapError):client.close(False)
     def test_large_blob_full_32768_limit_is_accepted(self):
         payload=archive.encode([{'data':b'x'*32742}]);blob=payload+hashlib.sha256(payload).digest()[:16];self.assertEqual(len(blob),32768);rows=[{0:1,1:at,2:len(blob),3:blob[at:at+512]} for at in range(0,len(blob),512)];archive.validate_records(rows)
+
+    def test_archive_resident_limit_accepts_512_and_rejects_513(self):
+        row=archive.from_json(self.item());rows=[{**row,1:i.to_bytes(2,'big')} for i in range(513)];archive.validate_records(rows[:512])
+        with self.assertRaises(ValueError):archive.validate_records(rows)
+
 if __name__=='__main__':unittest.main(verbosity=2)

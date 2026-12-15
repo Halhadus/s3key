@@ -72,7 +72,7 @@ class CapabilityTests(unittest.TestCase):
     def setUpClass(cls):cls.lib=ctypes.CDLL(str(build()));support.LIB=cls.lib
     def setUp(self):self.lib.host_init();self.ctap=Ctap2(Device())
     def test_limits_and_optional_hardware_are_reported_truthfully(self):
-        i=self.ctap.get_info();self.assertNotIn('uv',i.options);self.assertEqual(i.max_msg_size,2048);self.assertEqual(i.max_cred_id_length,1023);self.assertEqual(i.max_cred_blob_length,64);self.assertEqual(i.pin_uv_protocols,[2,1]);self.assertEqual(set(i.attestation_formats),{'packed'});self.assertNotIn('bioEnroll',i.options);self.assertIn('FIDO_2_3',i.versions);self.assertEqual(i.max_creds_in_list,32)
+        i=self.ctap.get_info();self.assertNotIn('uv',i.options);self.assertEqual(i.max_msg_size,4096);self.assertEqual(i.max_cred_id_length,1023);self.assertEqual(i.max_cred_blob_length,64);self.assertEqual(i.pin_uv_protocols,[2,1]);self.assertEqual(set(i.attestation_formats),{'packed'});self.assertNotIn('bioEnroll',i.options);self.assertIn('FIDO_2_3',i.versions);self.assertEqual(i.max_creds_in_list,32)
     def test_vendor_discovery_uses_full_unsigned_identifier(self):
         i=self.ctap.get_info();self.assertEqual(i.vendor_prototype_config_commands,[archive.VENDOR]);self.assertEqual(i.authenticator_config_commands,[2,3,4,255])
     def test_unsupported_enterprise_attestation_is_rejected(self):
@@ -162,11 +162,11 @@ class CapabilityTests(unittest.TestCase):
             answer=self.ctap.get_assertion(rp,digest,[{'id':cid,'type':'public-key'}],extensions=ext);self.assertEqual(set(answer.auth_data.extensions),{'hmac-secret'});values.append(protocol.decrypt(shared,answer.auth_data.extensions['hmac-secret']))
         self.assertEqual(values[0],values[1])
     def test_large_blob_read_validation_and_exact_end(self):
-        initial=self.ctap.send_cbor(12,{1:1984,3:0})[1];self.assertEqual(len(initial),17);self.assertEqual(self.ctap.send_cbor(12,{1:1,3:17})[1],b'')
-        for request,status in (({1:1},2),({1:1,3:18},2),({1:1985,3:0},3),({1:1,3:0,4:17},2),({1:1,3:0,5:b''},2),({1:1,3:0,6:1},2)):
+        initial=self.ctap.send_cbor(12,{1:4032,3:0})[1];self.assertEqual(len(initial),17);self.assertEqual(self.ctap.send_cbor(12,{1:1,3:17})[1],b'')
+        for request,status in (({1:1},2),({1:1,3:18},2),({1:4033,3:0},3),({1:1,3:0,4:17},2),({1:1,3:0,5:b''},2),({1:1,3:0,6:1},2)):
             with self.assertRaises(CtapError) as error:self.ctap.send_cbor(12,request)
             self.assertEqual(int(error.exception.code),status)
-        self.assertEqual(self.ctap.send_cbor(12,{1:1984,3:0})[1],initial)
+        self.assertEqual(self.ctap.send_cbor(12,{1:4032,3:0})[1],initial)
     def test_hmac_requires_up_and_ignores_nested_unknown_fields(self):
         from fido2.ctap2 import PinProtocolV1
         for protocol in (PinProtocolV1(),PinProtocolV2()):
@@ -178,16 +178,16 @@ class CapabilityTests(unittest.TestCase):
             self.assertEqual(values,[values[0]]*3)
             made=self.ctap.make_credential(digest,{'id':rp},{'id':b'mc'},[{'alg':-7,'type':'public-key'}],extensions={'hmac-secret':True,'hmac-secret-mc':{**known,1:{**peer,50:bytes(400)},50:bytes(400)}});self.assertEqual(len(protocol.decrypt(shared,made.auth_data.extensions['hmac-secret-mc'])),64)
     def test_large_blob_write_sequence_and_failed_auth_preserve_staging(self):
-        initial=self.ctap.send_cbor(12,{1:1984,3:0})[1];content=cbor2.dumps([b'review']);blob=content+hashlib.sha256(content).digest()[:16]
-        for request,status in (({2:blob,3:0},2),({2:bytes(1985),3:0,4:1985},3),({2:blob,3:1},4)):
+        initial=self.ctap.send_cbor(12,{1:4032,3:0})[1];content=cbor2.dumps([b'review']);blob=content+hashlib.sha256(content).digest()[:16]
+        for request,status in (({2:blob,3:0},2),({2:bytes(4033),3:0,4:4033},3),({2:blob,3:1},4)):
             with self.assertRaises(CtapError) as error:self.ctap.send_cbor(12,request)
             self.assertEqual(int(error.exception.code),status)
         self.ctap.send_cbor(12,{2:blob[:5],3:0,4:len(blob)})
         for request,status in (({2:blob[5:],3:6},4),({2:blob[5:],3:5,4:len(blob)},2),({2:blob,3:5},2)):
             with self.assertRaises(CtapError) as error:self.ctap.send_cbor(12,request)
             self.assertEqual(int(error.exception.code),status)
-            self.assertEqual(self.ctap.send_cbor(12,{1:1984,3:0})[1],initial)
-        self.ctap.send_cbor(12,{2:blob[5:],3:5});self.assertEqual(self.ctap.send_cbor(12,{1:1984,3:0})[1],blob)
+            self.assertEqual(self.ctap.send_cbor(12,{1:4032,3:0})[1],initial)
+        self.ctap.send_cbor(12,{2:blob[5:],3:5});self.assertEqual(self.ctap.send_cbor(12,{1:4032,3:0})[1],blob)
         ClientPin(self.ctap).set_pin('123456');pin=ClientPin(self.ctap);token=pin.get_pin_token('123456',ClientPin.PERMISSION.LARGE_BLOB_WRITE)
         def authorized(part,offset,total=None):
             request={2:part,3:offset,6:2};request[5]=pin.protocol.authenticate(token,b'\xff'*32+b'\x0c\0'+offset.to_bytes(4,'little')+hashlib.sha256(part).digest())
@@ -197,7 +197,7 @@ class CapabilityTests(unittest.TestCase):
         for request,status in (({2:blob[:5],3:0,4:len(blob)},0x36),({2:blob[:5],3:0,4:len(blob),5:bytes(32)},0x14),({**authorized(blob[:5],0,len(blob)),5:bytes(32)},0x33)):
             with self.assertRaises(CtapError) as error:self.ctap.send_cbor(12,request)
             self.assertEqual(int(error.exception.code),status)
-        self.ctap.send_cbor(12,authorized(blob[5:],5));self.assertEqual(self.ctap.send_cbor(12,{1:1984,3:0})[1],blob)
+        self.ctap.send_cbor(12,authorized(blob[5:],5));self.assertEqual(self.ctap.send_cbor(12,{1:4032,3:0})[1],blob)
     def test_large_blob_key_requires_resident_option_and_true_value(self):
         args={1:bytes(32),2:{'id':'blob-option.invalid'},3:{'id':b'u'},4:[{'alg':-7,'type':'public-key'}]}
         for request in ({**args,6:{'largeBlobKey':True}},{**args,6:{'largeBlobKey':True},7:{'rk':False}},{**args,6:{'largeBlobKey':False},7:{'rk':True}}):

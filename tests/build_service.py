@@ -10,7 +10,7 @@ def build(sanitize=False):
     flags=['-std=c11','-O1','-g','-fPIC','-fsanitize=address,undefined' if sanitize else '-fsanitize=undefined','-Wno-misleading-indentation','-DMBEDTLS_CONFIG_FILE="crypto_config.h"','-DBR_LE_UNALIGNED=0','-DBR_BE_UNALIGNED=0']
     for folder in (ROOT/'tests',crypto/'include',crypto/'library',fw,tp/'monocypher',tp/'bearssl',tp/'bearssl/inc'):flags+=['-I'+str(folder)]
 
-    sources=[crypto/'library'/(n+'.c') for n in CRYPTO]+[fw/(n+'.c') for n in ('codec','crypto_service','arkg','smartcard','objects','card_keys','card_ds','openpgp','piv','oath','ccid')]+[ROOT/'tests/service_model.c',ROOT/'tests/card_model.c',ROOT/'tests/ds_model.c',tp/'monocypher/monocypher.c',tp/'monocypher/monocypher-ed25519.c']+[tp/'bearssl'/(n+'.c') for n in ('aes_ct','aes_ct_enc','aes_ct_dec','aes_ct_cbcenc','aes_ct_cbcdec')]
+    sources=[crypto/'library'/(n+'.c') for n in CRYPTO]+[fw/(n+'.c') for n in ('codec','crypto_service','arkg','smartcard','objects','vault_store','vault','card_keys','card_ds','openpgp','piv','oath','ccid')]+[ROOT/'tests/service_model.c',ROOT/'tests/card_model.c',ROOT/'tests/ds_model.c',tp/'monocypher/monocypher.c',tp/'monocypher/monocypher-ed25519.c']+[tp/'bearssl'/(n+'.c') for n in ('aes_ct','aes_ct_enc','aes_ct_dec','aes_ct_cbcenc','aes_ct_cbcdec')]
     headers=b''.join(p.read_bytes() for folder in (crypto/'include',crypto/'library',fw,ROOT/'tests',tp/'monocypher',tp/'bearssl') for p in sorted(folder.rglob('*')) if p.suffix in ('.h','.inc'))
     def compile_one(source):
         digest=hashlib.sha256(source.read_bytes()+headers+repr(flags).encode()).hexdigest();obj=out/(source.stem+'-'+digest[:20]+'.o')

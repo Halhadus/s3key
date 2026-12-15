@@ -156,11 +156,14 @@ static esp_err_t check_and_generate_secure_boot_keys(const esp_image_metadata_t 
     esp_efuse_block_t blocks[SECURE_BOOT_NUM_BLOCKS] = {[0 ... SECURE_BOOT_NUM_BLOCKS-1] = EFUSE_BLK_KEY_MAX};
     /* Check if secure boot digests are present */
     bool has_secure_boot_digest = false;
+    unsigned digest_slots[SECURE_BOOT_NUM_BLOCKS]={0};
+    bool occupied[SECURE_BOOT_NUM_BLOCKS]={0};
     for (unsigned i = 0; i < SECURE_BOOT_NUM_BLOCKS; i++) {
         bool tmp_has_key = esp_efuse_find_purpose(secure_boot_key_purpose[i], &blocks[i]);
         if (tmp_has_key) { // For ESP32: esp_efuse_find_purpose() always returns True, need to check whether the key block is used or not.
             tmp_has_key &= !esp_efuse_key_block_unused(blocks[i]);
         }
+        occupied[i]=tmp_has_key;
         has_secure_boot_digest |= tmp_has_key;
     }
 
@@ -192,6 +195,7 @@ static esp_err_t check_and_generate_secure_boot_keys(const esp_image_metadata_t 
             }
             return ret;
         }
+        for(unsigned i=0;i<boot_key_digests.num_digests;i++) { digest_slots[i]=i;occupied[i]=true; }
     } else {
         for (unsigned i = 0; i < SECURE_BOOT_NUM_BLOCKS; i++) {
             /* Check if corresponding digest slot is used or not */
@@ -211,7 +215,8 @@ static esp_err_t check_and_generate_secure_boot_keys(const esp_image_metadata_t 
                 ESP_LOGE(TAG, "%d eFuse block is empty, aborting...", blocks[i]);
                 return ESP_FAIL;
             }
-            esp_efuse_set_key_dis_write(blocks[i]);
+            ret=esp_efuse_set_key_dis_write(blocks[i]);
+            if(ret!=ESP_OK) return ret;
             size_t offset = 0;
              ret = esp_efuse_read_block(blocks[i], boot_key_digests.key_digests[boot_key_digests.num_digests], offset,
                                             ESP_SECURE_BOOT_KEY_DIGEST_LEN * 8);
@@ -219,6 +224,7 @@ static esp_err_t check_and_generate_secure_boot_keys(const esp_image_metadata_t 
                 ESP_LOGE(TAG, "Error during reading %d eFuse block (err=0x%x)", blocks[i], ret);
                 return ret;
             }
+            digest_slots[boot_key_digests.num_digests]=i;
             boot_key_digests.num_digests++;
         }
         if (boot_key_digests.num_digests == 0) {
@@ -250,8 +256,8 @@ static esp_err_t check_and_generate_secure_boot_keys(const esp_image_metadata_t 
     bool match = false;
 
     for (unsigned i = 0; i < boot_key_digests.num_digests; i++) {
-        if (esp_efuse_get_digest_revoke(i)) {
-            ESP_LOGI(TAG, "Key block(%d) has been revoked.", i);
+        if (esp_efuse_get_digest_revoke(digest_slots[i])) {
+            ESP_LOGI(TAG, "Key block(%d) has been revoked.", digest_slots[i]);
             continue; // skip if the key block is revoked
         }
         for (unsigned j = 0; j < app_key_digests.num_digests; j++) {
@@ -268,12 +274,10 @@ static esp_err_t check_and_generate_secure_boot_keys(const esp_image_metadata_t 
     }
 
     /* Revoke the empty signature blocks */
-    if (boot_key_digests.num_digests < SECURE_BOOT_NUM_BLOCKS) {
-        /* The revocation index can be 0, 1, 2. Bootloader count can be 1,2,3. */
-        for (unsigned i = boot_key_digests.num_digests; i < SECURE_BOOT_NUM_BLOCKS; i++) {
-            ESP_LOGI(TAG, "Revoking empty key digest slot (%d)...", i);
-            esp_efuse_set_digest_revoke(i);
-        }
+    for (unsigned i=0;i<SECURE_BOOT_NUM_BLOCKS;i++) if(!occupied[i] && !esp_efuse_get_digest_revoke(i)) {
+        ESP_LOGI(TAG, "Revoking empty key digest slot (%d)...", i);
+        ret=esp_efuse_set_digest_revoke(i);
+        if(ret!=ESP_OK) return ret;
     }
     return ESP_OK;
 }
@@ -287,9 +291,8 @@ esp_err_t esp_secure_boot_v2_permanently_enable(const esp_image_metadata_t *imag
         return ESP_OK;
     }
 
-    esp_efuse_batch_write_begin(); /* Batch all efuse writes at the end of this function */
-
-    esp_err_t err;
+    esp_err_t err=esp_efuse_batch_write_begin(); /* Batch all efuse writes at the end of this function */
+    if(err!=ESP_OK) return err;
     err = check_and_generate_secure_boot_keys(image_data);
     if (err != ESP_OK) {
         esp_efuse_batch_write_cancel();

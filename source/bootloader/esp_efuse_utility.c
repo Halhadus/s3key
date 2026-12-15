@@ -76,8 +76,8 @@ esp_err_t esp_efuse_utility_burn_chip(void)
 
 esp_err_t esp_efuse_utility_burn_chip_opt(bool ignore_coding_errors, bool verify_written_data)
 {
-    esp_err_t error = ESP_OK;
-    if (esp_efuse_set_timing() != ESP_OK) {
+    esp_err_t error=esp_efuse_set_timing();
+    if (error != ESP_OK) {
         ESP_LOGE(TAG, "Efuse fields are not burnt");
     } else {
         // Permanently update values written to the efuse write registers

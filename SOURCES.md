@@ -20,3 +20,7 @@ Host-only emulation uses Espressif QEMU `esp_develop_9.2.2_20260417` (commit `40
 Emulator reset initialization follows `SPI_MEM_MISC_REG(1)` / `SPI_MEM_CS1_DIS` in ESP-IDF's `components/soc/esp32s3/register/soc/spi_mem_reg.h` and the [QEMU generic loader](https://www.qemu.org/docs/master/system/generic-loader.html).
 
 Application protocol references: OpenPGP Smart Card Application 3.4.1, NIST SP 800-73 PIV card interfaces, RFC4226, RFC6238, and the published YKOATH/PIV command specifications.
+
+- EFF large word list: `client/assets/words.txt`, [EFF dice-generated passphrases](https://www.eff.org/dice). CC BY 3.0.
+
+- Public Suffix List: `client/assets/public_suffix_list.dat`, https://publicsuffix.org/list/public_suffix_list.dat, MPL-2.0.

@@ -1,10 +1,10 @@
 # S3Key
 
-S3Key is USB security-key firmware for ESP32-S3FH4R2, with FIDO2/U2F, OpenPGP, PIV and OATH applications. It supports passkeys, PIN verification, credential management, encrypted credential archives and owner-signed firmware updates. The application is written in C, with local ESP32-S3 runtime, bootloader and USB implementations.
+S3Key is USB security-key firmware for ESP32-S3FH4R2, with FIDO2/U2F, OpenPGP, PIV, OATH and password-vault applications. It supports passkeys, PIN verification, credential management, encrypted credential archives and owner-signed firmware updates. The application is written in C, with local ESP32-S3 runtime, bootloader and USB implementations.
 
 The device exposes FIDO over USB HID and CCID, and OpenPGP/PIV/OATH over CCID. A GPIO button or [capacitive touch input](docs/capacitive-touch.md) supplies user presence, and a client-entered PIN supplies user verification. Wi-Fi, Bluetooth, network services, TLS, CDC, mass storage and debug consoles are disabled.
 
-`./s3key gui` opens the [desktop manager](docs/usage.md#graphical-manager) for device status, PINs, credentials, application operations and signed updates.
+`./s3key gui` opens the [desktop manager](docs/usage.md#graphical-manager) for logins, passkeys, one-time passwords and card applications.
 
 ## Getting started
 
@@ -30,8 +30,9 @@ Development checks are described in [testing](docs/testing.md); target emulation
 | OpenPGP Card | Signature/decipher/authentication keys, PIN management, certificates, KDF and local attestation |
 | PIV | Standard and retired key slots, management authentication, certificates, PIN/touch policy and local attestation |
 | OATH | HOTP/TOTP, SHA-1/256/512, 6–8 digits, password authentication and touch |
+| Password vault | 256 encrypted login/folder entries, independent master password and backup |
 | Credential algorithms | ES256 (`-7`), Ed25519 (`-8`) and ES384 (`-35`) |
-| Resident credentials | Up to 1024 slots; available capacity also depends on metadata and imported ID lengths |
+| Resident credentials | 512 resident credentials, including maximum-size imported records |
 | Nonresident credentials | RP-bound 64-byte authenticated handles; registration consumes no resident slot |
 | Credential management | RP/credential enumeration, deletion and user-info updates |
 | Attestation | Packed self-attestation or `none`; local U2F and signing-key certificates |
@@ -45,7 +46,7 @@ Extensions include `credProtect`, `credBlob`, `hmac-secret`, `hmac-secret-mc`, L
 
 ## Storage, crypto and firmware security
 
-The fixed 4 MiB [Flash layout](docs/architecture.md#flash-layout) provides A/B application slots and separate FIDO and smart-card storage.
+The fixed 4 MiB [Flash layout](docs/architecture.md#flash-layout) provides A/B application slots and separate FIDO, password-vault and smart-card storage.
 
 AES-128/256, SHA and supported MPI operations use local hardware backends. Curve arithmetic uses software implementations with applicable MPI/hash acceleration. The local crypto API includes RSA, seven Weierstrass curves, Ed25519, X25519, symmetric modes, HMAC and KDFs. OpenPGP/PIV/OATH use these services through their own PIN, management and presence policies; see [smart-card applications](docs/smartcard-applications.md).
 

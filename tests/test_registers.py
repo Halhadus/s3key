@@ -78,7 +78,7 @@ class PeripheralRegisterTests(unittest.TestCase):
         for index,level in [(58,0x38),(59,0x3c),(60,0x38),(61,0x38)]:self.assertEqual(self.lib.model_register_get(0x60004000+0x154+4*index),0x80|level)
     def test_external_memory_permissions_cover_the_fixed_layout(self):
         self.lib.model_register_set(0x60026024,1);self.assertEqual(self.lib.s3_external_memory_protect(),1)
-        for region,address,pages,access in ((0,0,2,0xc2),(1,0x20000,40,0xc3),(2,0x2a0000,22,0xc2),(3,0,0,0)):
+        for region,address,pages,access in ((0,0,2,0xc2),(1,0x20000,16,0xc3),(2,0x120000,46,0xc2),(3,0,0,0)):
             self.assertEqual(self.lib.model_register_get(0x60026028+4*region),access);self.assertEqual(self.lib.model_register_get(0x60026038+4*region),address);self.assertEqual(self.lib.model_register_get(0x60026048+4*region),pages)
             self.assertEqual(self.lib.model_register_get(0x60026058+4*region),0 if region else 0xc6);self.assertEqual(self.lib.model_register_get(0x60026068+4*region),0);self.assertEqual(self.lib.model_register_get(0x60026078+4*region),0 if region else 32)
         self.assertEqual(self.lib.model_register_get(0x60026020),1);self.assertEqual(self.lib.model_register_get(0x60026024)&1,0)

@@ -1,0 +1,17 @@
+#!/usr/bin/make -f
+export FLUTTER_SUPPRESS_ANALYTICS=1
+%:
+	dh $@
+override_dh_auto_configure:
+override_dh_auto_build:
+	$(MAKE) linux
+override_dh_auto_test:
+	$(MAKE) check
+override_dh_auto_install:
+	set -e; bundle="$${S3KEY_WORKSPACE:-$(CURDIR)/workspace}/build/client/linux"; \
+	test -f "$$bundle/s3key-client" && test -f "$$bundle/native-host"; \
+	install -d debian/s3key-client/usr/lib/s3key-client; \
+	cp -a "$$bundle/." debian/s3key-client/usr/lib/s3key-client/; \
+	find debian/s3key-client/usr/lib/s3key-client/lib -maxdepth 1 -type f -name '*_plugin.so' -exec patchelf --set-rpath '$$ORIGIN' {} \;
+override_dh_auto_clean:
+override_dh_dwz:

@@ -1,0 +1,5 @@
+S3Key client is licensed under GPL-3.0-or-later. Dependency notices are included in the Flutter license registry.
+
+The passphrase dictionary is the EFF large word list, licensed under Creative Commons Attribution 3.0: https://creativecommons.org/licenses/by/3.0/. Source: https://www.eff.org/dice.
+
+Public Suffix List: https://publicsuffix.org/list/public_suffix_list.dat (Mozilla Public License 2.0).

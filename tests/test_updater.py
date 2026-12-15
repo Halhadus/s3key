@@ -13,7 +13,7 @@ class UpdaterTests(unittest.TestCase):
     def call(self,data):
         out=ctypes.create_string_buffer(128);n=self.lib.update_request(data,len(data),out);return out.raw[:n]
     def setUp(self):
-        self.call(b'\x06');self.lib.model_reset();self.key=ec.generate_private_key(ec.SECP256R1());self.lib.model_owner(self.key.public_key().public_bytes(serialization.Encoding.X962,serialization.PublicFormat.UncompressedPoint)[1:]);self.image=bytes(range(256))*32;self.data=bundle(self.image,self.key,CURRENT)
+        self.call(b'\x04');self.lib.model_advance(501);self.lib.update_tick();self.call(b'\x06');self.lib.model_reset();self.key=ec.generate_private_key(ec.SECP256R1());self.lib.model_owner(self.key.public_key().public_bytes(serialization.Encoding.X962,serialization.PublicFormat.UncompressedPoint)[1:]);self.image=bytes(range(256))*32;self.data=bundle(self.image,self.key,CURRENT)
     def write(self,image=None):
         image=self.image if image is None else image
         for at in range(0,len(image),1920):self.assertEqual(self.call(b'\x02'+struct.pack('<I',at)+image[at:at+1920]),b'\0')
@@ -23,6 +23,8 @@ class UpdaterTests(unittest.TestCase):
         old=bundle(self.image,self.key,1);self.lib.model_version(1);self.assertEqual(self.call(b'\x01'+old[:112]),b'\0');self.write();self.assertEqual(self.call(b'\x03'),b'\0')
     def test_complete_update_and_delayed_reboot(self):
         self.assertEqual(self.call(b'\x01'+self.data[:112]),b'\0');self.assertNotEqual(self.call(b'\x02'+struct.pack('<I',1)+b'x'),b'\0');self.assertEqual(self.lib.model_count(1),0);self.write();self.assertEqual(self.call(b'\x03'),b'\0');self.assertEqual(self.lib.model_count(4),1);self.assertEqual(self.call(b'\x04'),b'\0');self.assertEqual(self.lib.model_count(5),0);self.lib.model_advance(501);self.lib.update_tick();self.assertEqual(self.lib.model_count(5),1)
+    def test_identical_image_does_not_write_select_or_reboot(self):
+        self.lib.model_same_image(1);self.assertEqual(self.call(b'\x01'+self.data[:112]),b'\0');self.write();self.assertEqual(self.call(b'\x03'),b'\0');self.assertEqual(self.call(b'\x04'),b'\0');self.lib.model_advance(501);self.lib.update_tick();self.assertEqual([self.lib.model_count(i) for i in (1,2,4,5)],[0,0,0,0])
     def test_idle_wait_tracks_upload_timeout_and_restart(self):
         self.assertEqual(ctypes.c_uint(self.lib.update_next_ms()).value,0xffffffff);self.assertEqual(self.call(b'\x01'+self.data[:112]),b'\0');self.assertEqual(self.lib.update_next_ms(),30001);self.write();self.assertEqual(self.call(b'\x03'),b'\0');self.assertEqual(self.call(b'\x04'),b'\0');self.assertEqual(self.lib.update_next_ms(),500);self.lib.model_advance(499);self.assertEqual(self.lib.update_next_ms(),1);self.lib.model_advance(1);self.assertEqual(self.lib.update_next_ms(),0)
     def test_digest_and_esp_signature_failures_do_not_select_slot(self):
@@ -44,3 +46,5 @@ class UpdaterTests(unittest.TestCase):
         self.assertEqual(self.call(b'\x01'+self.data[:112]),b'\0');self.write();self.assertEqual(self.call(b'\x03'),b'\0');self.lib.model_advance(ctypes.c_uint(0xfffffe0c));self.assertEqual(self.call(b'\x04'),b'\0');self.lib.model_advance(499);self.lib.update_tick();self.assertEqual(self.lib.model_count(5),0);self.lib.model_advance(1);self.lib.update_tick();self.assertEqual(self.lib.model_count(5),1)
     def test_overflowing_descriptor_version_is_rejected(self):
         self.assertEqual(self.call(b'\x01'+self.data[:112]),b'\0');self.write();self.lib.model_fail(7);self.assertNotEqual(self.call(b'\x03'),b'\0');self.assertEqual(self.lib.model_count(4),0)
+    def test_finalized_update_cannot_be_aborted_or_overwritten(self):
+        self.assertEqual(self.call(b'\x01'+self.data[:112]),b'\0');self.write();self.assertEqual(self.call(b'\x03'),b'\0');self.assertNotEqual(self.call(b'\x06'),b'\0');self.assertNotEqual(self.call(b'\x01'+self.data[:112]),b'\0');self.assertEqual(self.lib.model_count(0),1);self.assertEqual(self.call(b'\x04'),b'\0');self.lib.model_advance(400);self.assertEqual(self.call(b'\x04'),b'\0');self.lib.model_advance(100);self.lib.update_tick();self.assertEqual(self.lib.model_count(5),1)

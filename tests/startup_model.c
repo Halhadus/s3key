@@ -3,13 +3,13 @@
 #include "image.h"
 #include <setjmp.h>
 static jmp_buf stop;
-static unsigned phase,now,pending,confirmed_at,counts[7];
-static const ImageSlot partition={0x20000,0x140000};
+static unsigned phase,now,pending,confirmed_at,counts[9];
+static const ImageSlot partition={APP_BASE,APP_SIZE};
 int recovery_mode,application_ready,crypto_fault,storage_ok,usb_configured;
 unsigned boot_status;
 void app_main(void);
 unsigned model_start(unsigned failure,unsigned candidate) { phase=failure;pending=candidate;now=confirmed_at=recovery_mode=application_ready=crypto_fault=usb_configured=0;storage_ok=1;memset(counts,0,sizeof(counts));if(!setjmp(stop)) app_main();return boot_status; }
-unsigned startup_count(unsigned i) { return i<7?counts[i]:0; }
+unsigned startup_count(unsigned i) { return i<9?counts[i]:0; }
 unsigned startup_confirmed_at(void) { return confirmed_at; }
 uint32_t ticks(void) { return now; }
 static void advance_time(unsigned ticks) { now+=ticks;if(now>40000) longjmp(stop,1); }
@@ -26,7 +26,7 @@ int storage_probe(void) { return phase!=7; }
 int objects_probe(void) { counts[5]++;return phase!=8; }
 void platform_crypto_cleanup(void) {}
 void usb_app_init(void) { counts[0]++;if(phase==3) { recovery_mode=1;boot_status=4; } }
-void usb_app_poll(void) { counts[1]++; }
+void usb_app_poll(void) { if(!counts[1]) { counts[7]=boot_status;counts[8]=application_ready; }counts[1]++; }
 void ctap_poll(uint32_t at) { (void)at;counts[6]++; }
 void update_tick(void) {}
 unsigned update_next_ms(void) { return UINT32_MAX; }

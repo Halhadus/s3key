@@ -30,8 +30,7 @@ int bootloader_common_get_active_otadata(esp_ota_select_entry_t *two_otadata)
         return -1;
     }
     bool valid_two_otadata[2];
-    valid_two_otadata[0] = bootloader_common_ota_select_valid(&two_otadata[0]);
-    valid_two_otadata[1] = bootloader_common_ota_select_valid(&two_otadata[1]);
+    for(unsigned i=0;i<2;i++) valid_two_otadata[i]=bootloader_common_ota_select_valid(&two_otadata[i]) && !s3_boot_slot_rejected(two_otadata,(two_otadata[i].ota_seq-1)%2);
     return bootloader_common_select_otadata(two_otadata, valid_two_otadata, true);
 }
 
@@ -45,9 +44,19 @@ static int publish(const bootloader_state_t *state,unsigned copy,const esp_ota_s
     uint32_t address=state->ota_info.offset+4096*copy;
     return bootloader_flash_erase_sector(address/4096)==ESP_OK && bootloader_flash_write(address,(void *)record,sizeof(*record),esp_flash_encryption_enabled())==ESP_OK;
 }
+static int slot_record(const esp_ota_select_entry_t records[2],unsigned slot) {
+    int latest=-1;
+    for(unsigned i=0;i<2;i++) if(records[i].ota_seq && records[i].ota_seq!=UINT32_MAX && (!bootloader_common_ota_select_invalid(&records[i]) || records[i].ota_state==ESP_OTA_IMG_INVALID || records[i].ota_state==ESP_OTA_IMG_ABORTED) && (records[i].ota_seq-1)%2==slot && records[i].crc==bootloader_common_ota_select_crc(&records[i]) && (latest<0 || records[i].ota_seq>records[latest].ota_seq)) latest=i;
+    return latest;
+}
+bool s3_boot_slot_rejected(const esp_ota_select_entry_t records[2],unsigned slot) {
+    int latest=slot_record(records,slot);
+    return latest>=0 && (records[latest].ota_state==ESP_OTA_IMG_INVALID || records[latest].ota_state==ESP_OTA_IMG_ABORTED);
+}
 int s3_boot_record_slot(const bootloader_state_t *state,unsigned slot) {
     if(!state || state->app_count!=2 || slot>=2 || state->ota_info.offset!=OTA_DATA_BASE) return 0;
     esp_ota_select_entry_t records[2];if(bootloader_common_read_otadata(&state->ota_info,records)!=ESP_OK) return 0;
+    if(s3_boot_slot_rejected(records,slot)) return 0;
     int active=bootloader_common_get_active_otadata(records);
     if(active>=0 && (records[active].ota_seq-1)%2==slot) { if(records[active].ota_state!=ESP_OTA_IMG_NEW) return 1;records[active].ota_state=ESP_OTA_IMG_PENDING_VERIFY;return publish(state,(unsigned)active,&records[active]); }
     if(active>=0 && bootloader_common_ota_select_valid(&records[active^1]) && (records[active^1].ota_seq-1)%2==slot) {
@@ -57,5 +66,6 @@ int s3_boot_record_slot(const bootloader_state_t *state,unsigned slot) {
     uint32_t sequence=active<0?slot+1:records[active].ota_seq+1;if(!sequence || sequence==UINT32_MAX) return 0;
     if((sequence-1)%2!=slot && ++sequence==UINT32_MAX) return 0;
     esp_ota_select_entry_t next;memset(&next,255,sizeof(next));next.ota_seq=sequence;next.ota_state=ESP_OTA_IMG_VALID;next.crc=bootloader_common_ota_select_crc(&next);
-    return publish(state,active==0?1:0,&next);
+    int other=slot_record(records,slot^1);
+    return publish(state,active>=0?(unsigned)(active^1):other==0?1:0,&next);
 }

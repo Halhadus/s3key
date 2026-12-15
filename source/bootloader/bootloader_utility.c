@@ -55,6 +55,7 @@ static const char *TAG = "boot";
 #define MAP_ERR_MSG "Image contains multiple %s segments. Only the last one will be mapped."
 
 static bool ota_has_initial_contents;
+static unsigned ota_rejected_slots;
 
 static void load_image(const esp_image_metadata_t *image_data);
 static void unpack_load_app(const esp_image_metadata_t *data);
@@ -110,17 +111,14 @@ int bootloader_utility_get_selected_boot_partition(const bootloader_state_t *bs)
     if(bs->app_count!=2 || bs->ota_info.offset!=OTA_DATA_BASE) return INVALID_INDEX;
     esp_ota_select_entry_t records[2];
     if(bootloader_common_read_otadata(&bs->ota_info,records)!=ESP_OK) return INVALID_INDEX;
-    ota_has_initial_contents=false;bool encrypted=esp_flash_encryption_enabled();
-    for(unsigned i=0;i<2;i++) if(records[i].ota_state==ESP_OTA_IMG_PENDING_VERIFY) {
+    ota_has_initial_contents=false;ota_rejected_slots=0;bool encrypted=esp_flash_encryption_enabled();
+    for(unsigned i=0;i<2;i++) if(bootloader_common_ota_select_valid(&records[i]) && records[i].ota_state==ESP_OTA_IMG_PENDING_VERIFY) {
         records[i].ota_state=ESP_OTA_IMG_ABORTED;
         if(write_otadata(&records[i],bs->ota_info.offset+SPI_SEC_SIZE*i,encrypted)!=ESP_OK) return INVALID_INDEX;
     }
-    if(bootloader_common_ota_select_invalid(&records[0]) && bootloader_common_ota_select_invalid(&records[1])) {
-        ota_has_initial_contents=(records[0].ota_seq==UINT32_MAX || records[0].crc!=bootloader_common_ota_select_crc(&records[0])) && (records[1].ota_seq==UINT32_MAX || records[1].crc!=bootloader_common_ota_select_crc(&records[1]));
-        return 0;
-    }
+    for(unsigned slot=0;slot<2;slot++) if(s3_boot_slot_rejected(records,slot)) ota_rejected_slots|=1u<<slot;
     int active=bootloader_common_get_active_otadata(records);
-    if(active<0) return 0;
+    if(active<0) { ota_has_initial_contents=true;return !(ota_rejected_slots&1)?0:!(ota_rejected_slots&2)?1:INVALID_INDEX; }
     if(records[active].ota_state==ESP_OTA_IMG_NEW) {
         records[active].ota_state=ESP_OTA_IMG_PENDING_VERIFY;
         if(write_otadata(&records[active],bs->ota_info.offset+SPI_SEC_SIZE*(unsigned)active,encrypted)!=ESP_OK) return INVALID_INDEX;
@@ -149,6 +147,7 @@ void bootloader_utility_load_boot_image(const bootloader_state_t *bs,int start_i
     esp_image_metadata_t image_data={0};
     for(unsigned attempt=0;attempt<2;attempt++) {
         unsigned index=((unsigned)start_index+attempt)%2;
+        if(ota_rejected_slots&(1u<<index)) continue;
         if(try_load_partition(&bs->ota[index],&image_data)) {
             if((ota_has_initial_contents || index!=(unsigned)start_index) && !s3_boot_record_slot(bs,index)) bootloader_reset();
             load_image(&image_data);
@@ -165,7 +164,7 @@ static void load_image(const esp_image_metadata_t *image_data)
     err = esp_secure_boot_v2_permanently_enable(image_data);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Secure Boot v2 failed (%d)", err);
-        return;
+        bootloader_reset();
     }
 
     ESP_LOGI(TAG, "Checking flash encryption...");
@@ -173,13 +172,13 @@ static void load_image(const esp_image_metadata_t *image_data)
     if (!flash_encryption_enabled) {
 
         if (esp_flash_encrypt_is_write_protected(true)) {
-            return;
+            bootloader_reset();
         }
 
         err = esp_flash_encrypt_init();
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "Initialization of Flash Encryption key failed (%d)", err);
-            return;
+            bootloader_reset();
         }
     }
 
@@ -187,13 +186,13 @@ static void load_image(const esp_image_metadata_t *image_data)
         err = esp_flash_encrypt_contents();
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "Encryption flash contents failed (%d)", err);
-            return;
+            bootloader_reset();
         }
 
         err = esp_flash_encrypt_enable();
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "Enabling of Flash encryption failed (%d)", err);
-            return;
+            bootloader_reset();
         }
     }
 
@@ -300,7 +299,7 @@ static void set_cache_and_start_app(
     ESP_EARLY_LOGV(TAG, "text starts from paddr=0x%08" PRIx32 ", vaddr=0x%08" PRIx32 ", size=0x%" PRIx32, irom_addr, irom_load_addr, irom_size);
     //The addr is aligned, so we add the mask off length to the size, to make sure the corresponding buses are enabled.
     irom_size = (irom_load_addr - irom_load_addr_aligned) + irom_size;
-    {
+    if(irom_size) {
         mmu_hal_map_region(0, MMU_TARGET_FLASH0, irom_load_addr_aligned, irom_addr_aligned, irom_size, &actual_mapped_len);
         ESP_EARLY_LOGV(TAG, "after mapping text, starting from paddr=0x%08" PRIx32 " and vaddr=0x%08" PRIx32 ", 0x%" PRIx32 " bytes are mapped", irom_addr_aligned, irom_load_addr_aligned, actual_mapped_len);
     }
@@ -308,13 +307,11 @@ static void set_cache_and_start_app(
     //----------------------Enable corresponding buses----------------
     cache_bus_mask_t bus_mask = cache_ll_l1_get_bus(0, drom_load_addr_aligned, drom_size);
     cache_ll_l1_enable_bus(0, bus_mask);
-    bus_mask = cache_ll_l1_get_bus(0, irom_load_addr_aligned, irom_size);
-    cache_ll_l1_enable_bus(0, bus_mask);
+    if(irom_size) { bus_mask=cache_ll_l1_get_bus(0,irom_load_addr_aligned,irom_size);cache_ll_l1_enable_bus(0,bus_mask); }
 
     bus_mask = cache_ll_l1_get_bus(1, drom_load_addr_aligned, drom_size);
     cache_ll_l1_enable_bus(1, bus_mask);
-    bus_mask = cache_ll_l1_get_bus(1, irom_load_addr_aligned, irom_size);
-    cache_ll_l1_enable_bus(1, bus_mask);
+    if(irom_size) { bus_mask=cache_ll_l1_get_bus(1,irom_load_addr_aligned,irom_size);cache_ll_l1_enable_bus(1,bus_mask); }
 
     //----------------------Enable Cache----------------
     cache_hal_enable(CACHE_LL_LEVEL_EXT_MEM, CACHE_TYPE_ALL);

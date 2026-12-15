@@ -27,6 +27,8 @@
 #include "spi_flash_mmap.h"
 #include "hal/efuse_hal.h"
 #include "target_config.h"
+#include "layout.h"
+#include "soc/ext_mem_defs.h"
 
 #define ALIGN_UP(num, align) (((num) + ((align) - 1)) & ~((align) - 1))
 
@@ -61,9 +63,9 @@ static bool should_load(uint32_t load_addr);
 /* Return true if load_addr is an address the bootloader should map via flash cache */
 static bool should_map(uint32_t load_addr);
 
-static esp_err_t process_segments(esp_image_metadata_t *data, bool silent, bool do_load, bootloader_sha256_handle_t sha_handle, uint32_t *checksum);
+static esp_err_t process_segments(esp_image_metadata_t *data, uint32_t part_len, bool silent, bool do_load, bootloader_sha256_handle_t sha_handle, uint32_t *checksum);
 /* Load or verify a segment */
-static esp_err_t process_segment(int index, uint32_t flash_addr, esp_image_segment_header_t *header, bool silent, bool do_load, bootloader_sha256_handle_t sha_handle, uint32_t *checksum, esp_image_metadata_t *metadata);
+static esp_err_t process_segment(int index, uint32_t flash_addr, uint32_t part_end, esp_image_segment_header_t *header, bool silent, bool do_load, bootloader_sha256_handle_t sha_handle, uint32_t *checksum, esp_image_metadata_t *metadata);
 
 typedef struct {
     int segment;
@@ -151,7 +153,7 @@ static esp_err_t image_load(esp_image_load_mode_t mode, const esp_partition_pos_
     uint8_t verified_digest[ESP_SECURE_BOOT_DIGEST_LEN] = { [ 0 ... ESP_SECURE_BOOT_DIGEST_LEN - 1 ] = 0x01 };
 #endif
 
-    if (data == NULL || part == NULL) {
+    if (data == NULL || part == NULL || part->offset>FLASH_BYTES || part->size>FLASH_BYTES-part->offset || part->size<sizeof(esp_image_header_t)) {
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -165,7 +167,7 @@ static esp_err_t image_load(esp_image_load_mode_t mode, const esp_partition_pos_
 
     bootloader_sha256_handle_t *p_sha_handle = &sha_handle;
     CHECK_ERR(process_image_header(data, part->offset, (verify_sha) ? p_sha_handle : NULL, do_verify, silent));
-    CHECK_ERR(process_segments(data, silent, do_load, sha_handle, checksum));
+    CHECK_ERR(process_segments(data, part->size, silent, do_load, sha_handle, checksum));
     bool skip_check_checksum = !do_verify || esp_cpu_dbgr_is_attached();
     CHECK_ERR(process_checksum(sha_handle, checksum_word, data, silent, skip_check_checksum));
     CHECK_ERR(process_appended_hash_and_sig(data, part->offset, part->size, do_verify, silent));
@@ -260,7 +262,7 @@ esp_err_t esp_image_verify(esp_image_load_mode_t mode, const esp_partition_pos_t
 esp_err_t esp_image_get_metadata(const esp_partition_pos_t *part, esp_image_metadata_t *metadata)
 {
     esp_err_t err;
-    if (metadata == NULL || part == NULL || part->size > ESP_IMAGE_MAX_FLASH_ADDR_SIZE) {
+    if (metadata == NULL || part == NULL || part->size > ESP_IMAGE_MAX_FLASH_ADDR_SIZE || part->offset>FLASH_BYTES || part->size>FLASH_BYTES-part->offset || part->size<sizeof(esp_image_header_t)) {
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -268,7 +270,7 @@ esp_err_t esp_image_get_metadata(const esp_partition_pos_t *part, esp_image_meta
     bool do_verify = false;
     bool do_load = false;
     CHECK_ERR(process_image_header(metadata, part->offset, NULL, do_verify, silent));
-    CHECK_ERR(process_segments(metadata, silent, do_load, NULL, NULL));
+    CHECK_ERR(process_segments(metadata, part->size, silent, do_load, NULL, NULL));
     bool skip_check_checksum = true;
     CHECK_ERR(process_checksum(NULL, 0, metadata, silent, skip_check_checksum));
     CHECK_ERR(process_appended_hash_and_sig(metadata, part->offset, part->size, true, silent));
@@ -300,9 +302,10 @@ static esp_err_t verify_image_header(uint32_t src_addr, const esp_image_header_t
         CHECK_ERR(bootloader_common_check_chip_validity(image, image_type));
     }
 
-    if (image->segment_count > ESP_IMAGE_MAX_SEGMENTS) {
-        FAIL_LOAD("image at 0x%"PRIx32" segment count %d exceeds max %d", src_addr, image->segment_count, ESP_IMAGE_MAX_SEGMENTS);
+    if (!image->segment_count || image->segment_count > ESP_IMAGE_MAX_SEGMENTS) {
+        FAIL_LOAD("image at 0x%"PRIx32" invalid segment count %d (max %d)", src_addr, image->segment_count, ESP_IMAGE_MAX_SEGMENTS);
     }
+    if(image->hash_appended>1) FAIL_LOAD("invalid appended hash flag");
     return err;
 err:
     if (err == ESP_OK) {
@@ -326,7 +329,7 @@ static bool verify_load_addresses(int segment_index, intptr_t load_addr, intptr_
     if (load_end == load_addr) {
         return true; // zero-length segments are fine
     }
-    assert(load_end > load_addr); // data_len<16MB is checked in verify_segment_header() which is called before this, so this should always be true
+    if(load_end<=load_addr) return false;
 
     if (esp_ptr_in_dram(load_addr_p) && esp_ptr_in_dram(load_inclusive_end_p)) { /* Writing to DRAM */
         /* Check if we're clobbering the stack */
@@ -467,18 +470,23 @@ err:
     return err;
 }
 
-static esp_err_t process_segments(esp_image_metadata_t *data, bool silent, bool do_load, bootloader_sha256_handle_t sha_handle, uint32_t *checksum)
+static esp_err_t process_segments(esp_image_metadata_t *data, uint32_t part_len, bool silent, bool do_load, bootloader_sha256_handle_t sha_handle, uint32_t *checksum)
 {
     esp_err_t err = ESP_OK;
     uint32_t start_segments = data->start_addr + data->image_len;
-    uint32_t next_addr = start_segments;
+    uint32_t next_addr=start_segments,part_end=data->start_addr+part_len;
+    bool drom=false,entry_found=false;
     for (int i = 0; i < data->image.segment_count; i++) {
         esp_image_segment_header_t *header = &data->segments[i];
         ESP_LOGV(TAG, "loading segment header %d at offset 0x%"PRIx32, i, next_addr);
-        CHECK_ERR(process_segment(i, next_addr, header, silent, do_load, sha_handle, checksum, data));
+        if(next_addr>part_end || part_end-next_addr<sizeof(*header)) FAIL_LOAD("segment header outside partition");
+        CHECK_ERR(process_segment(i,next_addr,part_end,header,silent,do_load,sha_handle,checksum,data));
         next_addr += sizeof(esp_image_segment_header_t);
         data->segment_data[i] = next_addr;
         next_addr += header->data_len;
+        uint32_t load=header->load_addr,entry=data->image.entry_addr;
+        if(load>=SOC_DROM_LOW && load<SOC_DROM_HIGH) drom=true;
+        if(entry>=load && entry-load<header->data_len && ((load>=SOC_IRAM_LOW && load<SOC_IRAM_HIGH) || (load>=SOC_IROM_LOW && load<SOC_IROM_HIGH) || (load>=SOC_RTC_IRAM_LOW && load<SOC_RTC_IRAM_HIGH))) entry_found=true;
     }
     // Segments all loaded, verify length
     uint32_t end_addr = next_addr;
@@ -486,6 +494,8 @@ static esp_err_t process_segments(esp_image_metadata_t *data, bool silent, bool 
         FAIL_LOAD("image offset has wrapped");
     }
 
+    if(part_end-end_addr<16-((end_addr-data->start_addr)&15)) FAIL_LOAD("checksum outside partition");
+    if(!is_bootloader(data->start_addr) && (!drom || !entry_found)) FAIL_LOAD("missing DROM or invalid entry point");
     data->image_len += end_addr - start_segments;
     ESP_LOGV(TAG, "image start 0x%08"PRIx32" end of last section 0x%08"PRIx32, data->start_addr, end_addr);
     return err;
@@ -496,7 +506,7 @@ err:
     return err;
 }
 
-static esp_err_t process_segment(int index, uint32_t flash_addr, esp_image_segment_header_t *header, bool silent, bool do_load, bootloader_sha256_handle_t sha_handle, uint32_t *checksum, esp_image_metadata_t *metadata)
+static esp_err_t process_segment(int index, uint32_t flash_addr, uint32_t part_end, esp_image_segment_header_t *header, bool silent, bool do_load, bootloader_sha256_handle_t sha_handle, uint32_t *checksum, esp_image_metadata_t *metadata)
 {
     esp_err_t err;
 
@@ -513,14 +523,11 @@ static esp_err_t process_segment(int index, uint32_t flash_addr, esp_image_segme
     intptr_t load_addr = header->load_addr;
     uint32_t data_len = header->data_len;
     uint32_t data_addr = flash_addr + sizeof(esp_image_segment_header_t);
+    if(data_len>part_end-data_addr) FAIL_LOAD("segment data outside partition");
 
     ESP_LOGV(TAG, "segment data length 0x%"PRIx32" data starts 0x%"PRIx32, data_len, data_addr);
 
     CHECK_ERR(verify_segment_header(index, header, data_addr, metadata, silent));
-
-    if (data_len % 4 != 0) {
-        FAIL_LOAD("unaligned segment length 0x%"PRIx32, data_len);
-    }
 
     bool is_mapping = should_map(load_addr);
     do_load = do_load && should_load(load_addr);
@@ -673,6 +680,25 @@ static esp_err_t verify_segment_header(int index, const esp_image_segment_header
 
     uint32_t load_addr = segment->load_addr;
     bool map_segment = should_map(load_addr);
+    if(load_addr>UINT32_MAX-segment->data_len || ((map_segment || should_load(load_addr)) && (load_addr&3))) return ESP_ERR_IMAGE_INVALID;
+    if(!is_bootloader(metadata->start_addr) && segment->data_len) {
+        for(int i=0;i<index;i++) {
+            const esp_image_segment_header_t *previous=&metadata->segments[i];uint32_t start=previous->load_addr;
+            if(load_addr>=0x10000000 && start>=0x10000000 && previous->data_len && load_addr<start+previous->data_len && start<load_addr+segment->data_len) return ESP_ERR_IMAGE_INVALID;
+        }
+    }
+    if(map_segment) {
+        bool drom=load_addr>=SOC_DROM_LOW && load_addr<SOC_DROM_HIGH;uint32_t high=drom?SOC_DROM_HIGH:SOC_IROM_HIGH;
+        if(!segment->data_len || segment->data_len>high-load_addr) return ESP_ERR_IMAGE_INVALID;
+        uint32_t first=(load_addr&SOC_MMU_VADDR_MASK)/SPI_FLASH_MMU_PAGE_SIZE,last=((load_addr&SOC_MMU_VADDR_MASK)+segment->data_len-1)/SPI_FLASH_MMU_PAGE_SIZE;
+        if(last>=SOC_MMU_ENTRY_NUM-1) return ESP_ERR_IMAGE_INVALID;
+        for(int i=0;i<index;i++) if(should_map(metadata->segments[i].load_addr)) {
+            const esp_image_segment_header_t *previous=&metadata->segments[i];uint32_t start=previous->load_addr;
+            if(drom==(start>=SOC_DROM_LOW && start<SOC_DROM_HIGH)) return ESP_ERR_IMAGE_INVALID;
+            uint32_t prior_first=(start&SOC_MMU_VADDR_MASK)/SPI_FLASH_MMU_PAGE_SIZE,prior_last=((start&SOC_MMU_VADDR_MASK)+previous->data_len-1)/SPI_FLASH_MMU_PAGE_SIZE;
+            if(first<=prior_last && prior_first<=last && segment_data_offs/SPI_FLASH_MMU_PAGE_SIZE-first!=metadata->segment_data[i]/SPI_FLASH_MMU_PAGE_SIZE-prior_first) return ESP_ERR_IMAGE_INVALID;
+        }
+    }
 
     // Validate minimum length for segment #0
     if (index == 0 && !is_bootloader(metadata->start_addr)) {
@@ -778,6 +804,7 @@ static esp_err_t process_appended_hash_and_sig(esp_image_metadata_t *data, uint3
 {
     esp_err_t err = ESP_OK;
     if (data->image.hash_appended) {
+        if(data->image_len>part_len || HASH_LEN>part_len-data->image_len) FAIL_LOAD("hash outside partition");
         // Account for the hash in the total image length
         if (do_verify) {
             CHECK_ERR(bootloader_flash_read(data->start_addr + data->image_len, &data->image_digest, HASH_LEN, true));
@@ -860,20 +887,6 @@ static esp_err_t verify_signature_and_adjust_image_len(esp_image_metadata_t *dat
     bootloader_munmap(sig_block);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Secure boot signature verification failed");
-
-        // Go back and check if the simple hash matches or not (we're off the fast path so we can re-hash the whole image now)
-        ESP_LOGI(TAG, "Calculating simple hash to check for corruption...");
-        const void *whole_image = bootloader_mmap(data->start_addr, data->image_len - HASH_LEN);
-        if (whole_image != NULL) {
-            bootloader_sha256_handle_t sha_handle = bootloader_sha256_start();
-            bootloader_sha256_data(sha_handle, whole_image, data->image_len - HASH_LEN);
-            bootloader_munmap(whole_image);
-            if (verify_simple_hash(sha_handle, data) != ESP_OK) {
-                ESP_LOGW(TAG, "image corrupted on flash");
-            } else {
-                ESP_LOGW(TAG, "image valid, signature bad");
-            }
-        }
         return ESP_ERR_IMAGE_INVALID;
     }
 

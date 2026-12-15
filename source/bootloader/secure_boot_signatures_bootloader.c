@@ -69,7 +69,7 @@ static esp_err_t validate_signature_block(const ets_secure_boot_sig_block_t *blo
     return ESP_OK;
 }
 
-static esp_err_t get_secure_boot_key_digests(esp_image_sig_public_key_digests_t *public_key_digests)
+static esp_err_t get_secure_boot_key_digests(esp_image_sig_public_key_digests_t *public_key_digests,unsigned *present)
 {
     // Read key digests from efuse
     esp_secure_boot_key_digests_t trusted_keys;
@@ -90,6 +90,7 @@ static esp_err_t get_secure_boot_key_digests(esp_image_sig_public_key_digests_t 
         for (unsigned i = 0; i < SECURE_BOOT_NUM_BLOCKS; i++) {
             if (trusted_keys.key_digests[i] != NULL) {
                 memcpy(public_key_digests->key_digests[i], (uint8_t *)trusted_keys.key_digests[i], ESP_SECURE_BOOT_KEY_DIGEST_LEN);
+                *present|=1u<<i;
                 public_key_digests->num_digests++;
             }
         }
@@ -106,7 +107,8 @@ esp_err_t esp_secure_boot_verify_sbv2_signature_block(const ets_secure_boot_sign
 {
     esp_image_sig_public_key_digests_t trusted = {0};
     bool efuse_keys_are_not_set = false;
-    if (get_secure_boot_key_digests(&trusted) != ESP_OK) {
+    unsigned present=0;
+    if (get_secure_boot_key_digests(&trusted,&present) != ESP_OK) {
         if (esp_secure_boot_enabled()) {
             ESP_LOGE(TAG, "Could not read eFuse secure boot digests!");
             return ESP_FAIL;
@@ -128,6 +130,7 @@ esp_err_t esp_secure_boot_verify_sbv2_signature_block(const ets_secure_boot_sign
                     bootloader_sha256_handle_t sig_block_sha = bootloader_sha256_start();
                     bootloader_sha256_data(sig_block_sha, &sig_block->block[i].key, sizeof(sig_block->block[i].key));
                     bootloader_sha256_finish(sig_block_sha, trusted.key_digests[i]);
+                    present|=1u<<i;
                 }
             }
         }
@@ -139,7 +142,7 @@ esp_err_t esp_secure_boot_verify_sbv2_signature_block(const ets_secure_boot_sign
     ets_secure_boot_key_digests_t trusted_key_digests = {0};
     bool valid_sig_blk = false;
     for (unsigned i = 0; i < SECURE_BOOT_NUM_BLOCKS; i++) {
-        trusted_key_digests.key_digests[i] = &trusted.key_digests[i];
+        if(present&(1u<<i)) trusted_key_digests.key_digests[i] = &trusted.key_digests[i];
         if (sig_block->block[i].version != ESP_SECURE_BOOT_SCHEME) {
             ESP_LOGD(TAG, "%s signing scheme selected but signature block %d generated for %s scheme", esp_secure_boot_get_scheme_name(ESP_SECURE_BOOT_SCHEME), i, esp_secure_boot_get_scheme_name(sig_block->block[i].version));
         } else {

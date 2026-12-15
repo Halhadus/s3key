@@ -2,8 +2,8 @@
 import csv,hashlib,re,struct
 from pathlib import Path
 from config import ROOT
-PARTITIONS=(('otadata',1,0,0x10000,0x2000,0),('ota_0',0,0x10,0x20000,0x140000,0),('ota_1',0,0x11,0x160000,0x140000,0),('credentials',1,0x40,0x2a0000,0x120000,1),('objects',1,0x41,0x3c0000,0x40000,1))
-MACROS={'FLASH_BYTES':0x400000,'PARTITION_TABLE_BASE':0xf000,'OTA_DATA_BASE':0x10000,'APP_BASE':0x20000,'APP_SIZE':0x140000,'APP_SECOND_BASE':0x160000,'STORE_BASE':0x2a0000,'STORE_SECTORS':272,'STORE_END':0x3c0000,'STORE_SIZE':4096,'BLOB_BANK_SIZE':32768,'BLOB_BASE':0x3b0000,'OBJECT_BASE':0x3c0000,'OBJECT_SIZE':0x40000}
+PARTITIONS=(('otadata',1,0,0x10000,0x2000,0),('ota_0',0,0x10,0x20000,0x80000,0),('ota_1',0,0x11,0xa0000,0x80000,0),('credentials',1,0x40,0x120000,0x168000,1),('vault',1,0x42,0x288000,0x138000,1),('objects',1,0x41,0x3c0000,0x40000,1))
+MACROS={'FLASH_BYTES':0x400000,'PARTITION_TABLE_BASE':0xf000,'OTA_DATA_BASE':0x10000,'APP_BASE':0x20000,'APP_SIZE':0x80000,'APP_SECOND_BASE':0xa0000,'STORE_BASE':0x120000,'STORE_SECTORS':344,'STORE_END':0x288000,'STORE_SIZE':4096,'BLOB_BANK_SIZE':32768,'BLOB_BASE':0x278000,'VAULT_BASE':0x288000,'VAULT_SIZE':0x138000,'OBJECT_BASE':0x3c0000,'OBJECT_SIZE':0x40000}
 def verify_source(table=None,header=None):
     text=Path(header or ROOT/'source/layout.h').read_text();values={name:int(value,0) for name,value in re.findall(r'^#define (\w+) (0x[0-9a-fA-F]+|[0-9]+)u$',text,re.M)}
     if values!=MACROS:raise RuntimeError('Firmware Flash layout differs from the fixed partition map')

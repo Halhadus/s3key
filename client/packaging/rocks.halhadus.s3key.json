@@ -1,0 +1,7 @@
+{
+  "name": "rocks.halhadus.s3key",
+  "description": "S3Key client",
+  "path": "/usr/lib/s3key-client/native-host",
+  "type": "stdio",
+  "allowed_extensions": ["s3key@halhadus.rocks"]
+}

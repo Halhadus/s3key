@@ -12,9 +12,9 @@ sys.path.insert(0,str(ROOT/'tools'))
 
 LIB=None
 def raw_call(name,data):
-    source=ctypes.create_string_buffer(data or b'\0');target=ctypes.create_string_buffer(b'\xa5'*2176,2176)
+    source=ctypes.create_string_buffer(data or b'\0');target=ctypes.create_string_buffer(b'\xa5'*4224,4224)
     n=getattr(LIB,name)(source,len(data),target)
-    if not 0<=n<=2128 or target.raw[2128:]!=b'\xa5'*48: raise AssertionError('Firmware output exceeded capacity')
+    if not 0<=n<=4176 or target.raw[4176:]!=b'\xa5'*48: raise AssertionError('Firmware output exceeded capacity')
     return target.raw[:n]
 def ctap(command,data=None): return raw_call('ctap_request',bytes([command])+(cbor2.dumps(data,canonical=True) if data is not None else b''))
 def decoded(result):

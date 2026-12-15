@@ -2,8 +2,8 @@
 import binascii,ctypes,hashlib,hmac,unittest
 import test_protocols as protocol
 import support
-BASE=0x2a0000
-SIZE=0x110000
+BASE=0x120000
+SIZE=0x158000
 def crc(data):return binascii.crc32(data)^0xffffffff
 def records(image):
     for sector in range(0,len(image),4096):
@@ -25,19 +25,19 @@ class StorageAuthenticationTests(unittest.TestCase):
         for sector,at,header,index,payload,tag in records(image):
             if sector not in seen:self.assertEqual(image[sector+16:sector+32],hmac.digest(key,image[sector:sector+16],'sha256')[:16]);seen.add(sector)
             self.assertEqual(image[sector+12:sector+16],bytes(4))
-            if index==2048:self.assertEqual(payload[436:440],bytes(4))
+            if index==1024:self.assertEqual(payload[436:440],bytes(4))
             self.assertEqual(tag,hmac.digest(key,header+payload,'sha256')[:16]);self.assertEqual(int.from_bytes(header[12:16],'little'),crc(header[4:12]+payload));count+=1
         self.assertGreater(count,2);self.lib.host_reboot();self.assertEqual(self.lib.host_storage_ok(),1);self.assertEqual(self.lib.credential_count(),1)
     def test_unrecognized_store_is_rejected_without_rewriting(self):
-        image=b'other-store'+b'\xff'*(0x120000-11);self.lib.host_load(BASE,image,len(image));before=self.lib.host_program_count();self.assertEqual(self.lib.storage_load(),0);self.assertEqual(self.lib.host_storage_ok(),0);self.assertEqual(self.image(),image[:SIZE]);self.assertEqual(self.lib.host_program_count(),before)
+        image=b'other-store'+b'\xff'*(0x168000-11);self.lib.host_load(BASE,image,len(image));before=self.lib.host_program_count();self.assertEqual(self.lib.storage_load(),0);self.assertEqual(self.lib.host_storage_ok(),0);self.assertEqual(self.image(),image[:SIZE]);self.assertEqual(self.lib.host_program_count(),before)
     def test_current_probe_is_read_only_and_unloads_authority(self):
         image=self.image();before=self.lib.host_program_count();self.assertEqual(self.lib.storage_probe(),1);self.assertEqual(self.image(),image);self.assertEqual(self.lib.host_program_count(),before);self.assertEqual(self.lib.host_storage_ok(),0);self.assertEqual(self.lib.storage_load(),1)
     def test_blank_probe_does_not_format_flash(self):
-        image=b'\xff'*0x120000;self.lib.host_load(BASE,image,len(image));before=self.lib.host_program_count();self.assertEqual(self.lib.storage_probe(),1);self.assertEqual(self.image(),image[:SIZE]);self.assertEqual(self.lib.host_program_count(),before);self.assertEqual(self.lib.storage_load(),1)
+        image=b'\xff'*0x168000;self.lib.host_load(BASE,image,len(image));before=self.lib.host_program_count();self.assertEqual(self.lib.storage_probe(),1);self.assertEqual(self.image(),image[:SIZE]);self.assertEqual(self.lib.host_program_count(),before);self.assertEqual(self.lib.storage_load(),1)
     def test_counter_journal_collection_preserves_resident_state(self):
-        cid,_,_=protocol.registration(rk=True)
-        for counter in range(2400):self.lib.host_set_counter(counter+1);self.assertEqual(self.lib.storage_commit(),1)
-        self.assertGreater(sum(self.lib.host_erase_count(sector) for sector in range(BASE//4096,(BASE+SIZE)//4096)),SIZE//4096);self.lib.host_reboot();self.assertEqual(self.lib.host_storage_ok(),1);self.assertEqual(self.lib.credential_count(),1);self.assertEqual(self.lib.host_counter(),2400);protocol.dec(protocol.assertion(cid)[0])
+        cid,_,_=protocol.registration(rk=True);writes=(SIZE//4096)*9
+        for counter in range(writes):self.lib.host_set_counter(counter+1);self.assertEqual(self.lib.storage_commit(),1)
+        self.assertGreater(sum(self.lib.host_erase_count(sector) for sector in range(BASE//4096,(BASE+SIZE)//4096)),SIZE//4096);self.lib.host_reboot();self.assertEqual(self.lib.host_storage_ok(),1);self.assertEqual(self.lib.credential_count(),1);self.assertEqual(self.lib.host_counter(),writes);protocol.dec(protocol.assertion(cid)[0])
     def blob_counts(self):return self.lib.host_program_count(),sum(self.lib.host_erase_count(sector) for sector in range(1024))
     def send_blob(self,data):
         self.assertEqual(self.lib.storage_blob_begin(len(data)),1)

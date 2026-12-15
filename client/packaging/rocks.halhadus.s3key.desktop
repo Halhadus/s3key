@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=S3Key
+Comment=Device and password manager
+Exec=s3key-client
+Icon=rocks.halhadus.s3key
+Categories=Utility;Security;
+Terminal=false
+StartupWMClass=rocks.halhadus.s3key

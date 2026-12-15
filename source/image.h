@@ -17,3 +17,4 @@ int image_select(const ImageSlot *slot);
 int image_confirm(void);
 int image_rollback(void);
 int image_verify(const ImageSlot *slot,size_t length);
+int image_matches(const ImageSlot *slot,size_t length,const uint8_t expected[32]);

@@ -1,3 +1,12 @@
 /workspace/
 __pycache__/
 *.pyc
+/*.deb
+/*.ddeb
+/*.udeb
+/*.build
+/*.buildinfo
+/*.changes
+/*.dsc
+/*.debian.tar.*
+/*.orig.tar.*

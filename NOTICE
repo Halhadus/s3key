@@ -1,1 +1,4 @@
 S3Key includes GPL-3.0-or-later project code, hardware/USB code adapted under Apache-2.0 and MIT, and separately licensed crypto libraries. Original copyright and license notices are retained. See SOURCES.md, licenses/ and the crypto component licenses.
+
+The client passphrase dictionary uses the EFF large word list, licensed under
+Creative Commons Attribution 3.0: https://creativecommons.org/licenses/by/3.0/.

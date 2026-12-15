@@ -8,7 +8,7 @@ Archives are canonical CBOR files containing `{1: headerBytes, 2: records}`. `he
 | 3 | 16-byte random Argon2id salt |
 | 4 | 9-byte random nonce prefix |
 | 5 | KDF parameters `{1: 65536, 2: 3, 3: 4}`: KiB, iterations, lanes |
-| 6 | Total encrypted record count, 1–1088 |
+| 6 | Total encrypted record count, 1–576 |
 | 7 | `argon2id` |
 
 Argon2id derives a 32-byte archive key from the UTF-8 passphrase on the host. COSE algorithm 31 selects AES-256-CCM with a 13-byte nonce and 16-byte tag. Protected headers are the canonical encoding of `{1: 31}`. Record `i` uses `noncePrefix || uint32BigEndian(i)`. The external AAD is `SHA256(headerBytes) || uint32BigEndian(i)`, encoded in the COSE `Enc_structure`. A fresh salt and nonce prefix are required for every archive. The complete header, index, ciphertext and final record count are authenticated.
@@ -57,4 +57,4 @@ Large Blob fields are `type: "large-blob"`, `offset`, `total` and base64url `dat
 
 Record type `2` represents ES384; type `0` represents ES256/Ed25519, and type `1` represents Large Blob chunks. Type 2 has the same 17 fields, algorithm `-35`, a 32-byte derivation seed at field 7, and a 96-byte P-384 X/Y public key at field 16. The derivation is specified in [crypto](crypto.md). Local JSON carries the actual P-384 PKCS#8 key plus `key_seed`; both must match. Import requires the seed/key pair to match.
 
-A complete archive has at most 1024 passkeys plus 64 Large Blob chunks. Preview signing handles are bound to the credential secret and RP; preserving an eligible credential's key, ID and extension secrets preserves its preview capability.
+A complete archive has at most 512 passkeys plus 64 Large Blob chunks. Preview signing handles are bound to the credential secret and RP; preserving an eligible credential's key, ID and extension secrets preserves its preview capability.

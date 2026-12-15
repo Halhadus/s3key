@@ -14,8 +14,8 @@ class RuntimeTests(unittest.TestCase):
             memory=ctypes.create_string_buffer(b'A'*4096,4096);address=ctypes.addressof(memory);lib.stack_clear_range(memory,address+used);end=max(32,used-256);expected=b'A'*32+bytes(end-32)+b'A'*(4096-end);self.assertEqual(memory.raw,expected)
     def test_runtime_rp_metadata_bounds_are_checked_before_copying(self):
         import test_protocols as v
-        lib=ctypes.CDLL(str(build()));v.init(lib);v.registration(rk=True);data=v.flash(lib,0x2a0000,0x110000)
-        at=next(i for i in range(0,len(data)-32,16) if data[i:i+4]==b'HDR3' and 1024<=data[i+6]+((data[i+7]>>3)<<8)<2048);n=data[at+4]+(data[at+5]<<8);payload=data[at+32:at+32+n];address=0x2a0000+at+32
+        lib=ctypes.CDLL(str(build()));v.init(lib);v.registration(rk=True);data=v.flash(lib,0x120000,0x158000)
+        at=next(i for i in range(0,len(data)-32,16) if data[i:i+4]==b'HDR3' and 512<=data[i+6]+((data[i+7]>>3)<<8)<1024);n=data[at+4]+(data[at+5]<<8);payload=data[at+32:at+32+n];address=0x120000+at+32
         for field,value in ((0,0),(0,254),(1,65),(0,1)):
             lib.host_load(address,payload,n);self.assertEqual(lib.storage_load(),1);changed=bytearray(payload);changed[field]=value;lib.host_load(address,bytes(changed),n);out=ctypes.create_string_buffer(b'G'*2048,2048);self.assertEqual(lib.credential_read(0,out),0);self.assertEqual(out.raw,b'G'*2048)
         lib.host_load(address,payload,n);self.assertEqual(lib.storage_load(),1);out=ctypes.create_string_buffer(2048);self.assertEqual(lib.credential_read(0,out),1)

@@ -8,6 +8,7 @@
 #include <strings.h>
 #include "bootloader_flash_priv.h"
 #include "security_policy.h"
+#include "layout.h"
 #include "esp_image_format.h"
 #include "esp_flash_encrypt.h"
 #include "esp_flash_partitions.h"
@@ -96,10 +97,11 @@ esp_err_t esp_flash_encrypt_init(void)
 
     /* Validate the prepared roots before the first encryption pass. */
 
-    esp_efuse_batch_write_begin(); /* Batch all efuse writes at the end of this function */
+    esp_err_t err=esp_efuse_batch_write_begin(); /* Batch all efuse writes at the end of this function */
+    if(err!=ESP_OK) return err;
 
     /* Before first flash encryption pass, need to initialise key & crypto config */
-    esp_err_t err = validate_encryption_keys();
+    err = validate_encryption_keys();
     if (err != ESP_OK) {
         esp_efuse_batch_write_cancel();
         return err;
@@ -297,7 +299,7 @@ esp_err_t esp_flash_encrypt_region(uint32_t src_addr, size_t data_length)
     esp_err_t err;
     uint32_t buf[FLASH_SECTOR_SIZE / sizeof(uint32_t)];
 
-    if (src_addr % FLASH_SECTOR_SIZE != 0) {
+    if (src_addr % FLASH_SECTOR_SIZE || data_length % FLASH_SECTOR_SIZE || src_addr>FLASH_BYTES || data_length>FLASH_BYTES-src_addr) {
         ESP_LOGE(TAG, "esp_flash_encrypt_region bad src_addr 0x%" PRIx32, src_addr);
         return ESP_FAIL;
     }

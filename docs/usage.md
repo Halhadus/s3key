@@ -2,9 +2,14 @@
 
 ## Graphical manager
 
-Run `./s3key gui` on a desktop with Tkinter installed (`tk` on Arch Linux, `python3-tk` on Debian/Ubuntu). Select an application and action; leave the device/reader field empty when exactly one matching device is connected. PINs, passwords and management keys are entered in masked dialogs.
+The Flutter client manages logins, folders, passkeys, OATH accounts, OpenPGP and PIV. Build and launch it with:
 
-The manager provides FIDO status, PIN/policy and credential management, signed application updates, PIV key generation, application information/APDU access and OATH account/password operations. Complete physical-presence requests on the device. Use a standard OpenPGP client for OpenPGP key management.
+```sh
+python3 tools/client.py linux
+./s3key gui
+```
+
+The client requires PC/SC for card applications. Passwords use a separate vault master password. Device PINs and OATH authentication are requested by their respective operations. See [client](client.md) for Android, packaging and Firefox integration.
 
 ## Identify the device
 
@@ -15,7 +20,7 @@ The CLI selects HID VID/PID `cafe:2876`. Close clients holding the key if they p
 ./s3key info
 ```
 
-`health` reports boot/fault state, runtime security flags (including `usb_rom_download_disabled`), PSRAM/internal-memory capacity and credential-store usage. `info` returns CTAP GetInfo capabilities. For multiple devices, put `--path /dev/hidrawN` before the command. USB and PC/SC details are in [USB transports](usb.md).
+`health` reports boot/fault state, runtime security flags (including `usb_rom_download_disabled`), PSRAM/internal-memory capacity, credential-store usage and application password/default status. `application_security` distinguishes factory defaults, changed PINs, configured passwords and unknown status. OpenPGP KDF-managed PINs report unknown. `info` returns CTAP GetInfo capabilities. For multiple devices, put `--path /dev/hidrawN` before the command. USB and PC/SC details are in [USB transports](usb.md).
 
 ## PIN and passkeys
 

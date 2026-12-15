@@ -18,17 +18,17 @@ class S3KeyTests(unittest.TestCase):
         self.lib.host_presence(1);cid,_,_=v.registration(rk=True);self.lib.host_presence(0);self.assertEqual(v.assertion(cid)[0],b'\x2f');self.assertEqual(t.ctap(11),b'\x2f');self.assertEqual(t.ctap(7),b'\x2f');self.assertEqual(self.lib.credential_count(),1)
     def test_up_false_does_not_request_a_button(self):
         cid,_,_=v.registration();self.lib.host_presence(0);r=t.decoded(t.ctap(2,{1:'example.com',2:bytes(32),3:[{'type':'public-key','id':cid}],5:{'up':False}}));self.assertFalse(r[2][32]&1);self.assertEqual(self.lib.host_presence_calls(),0)
-    def test_1024_resident_unique_rps_survive_reboot_and_management(self):
+    def test_512_resident_unique_rps_survive_reboot_and_management(self):
         saved=[]
-        for i in range(1024):
+        for i in range(512):
             cid,_,_=v.registration(uid=i.to_bytes(2,'big'),rp='capacity-%04d.invalid'%i,rk=True)
-            if i in (0,255,256,511,512,1023):saved.append((cid,'capacity-%04d.invalid'%i))
-        self.assertEqual(self.lib.credential_count(),1024);self.lib.host_reboot();self.assertTrue(self.lib.host_storage_ok());self.assertEqual(self.lib.credential_count(),1024)
+            if i in (0,255,256,511):saved.append((cid,'capacity-%04d.invalid'%i))
+        self.assertEqual(self.lib.credential_count(),512);self.lib.host_reboot();self.assertTrue(self.lib.host_storage_ok());self.assertEqual(self.lib.credential_count(),512)
         for cid,rp in saved:t.decoded(v.assertion(cid,rp=rp)[0])
         r=t.ctap(1,{1:bytes(32),2:{'id':'overflow.invalid'},3:{'id':b'u'},4:[{'type':'public-key','alg':-7}],7:{'rk':True}});self.assertEqual(r,b'\x28')
-        v.setpin();token=v.token(permissions=4,rp=None);first=t.decoded(v.management(token,2));self.assertEqual(first[5],1024)
-        for i in range(1023):last=t.decoded(v.management(token,3))
-        self.assertEqual(last[3]['id'],'capacity-1023.invalid')
+        v.setpin();token=v.token(permissions=4,rp=None);first=t.decoded(v.management(token,2));self.assertEqual(first[5],512)
+        for i in range(511):last=t.decoded(v.management(token,3))
+        self.assertEqual(last[3]['id'],'capacity-0511.invalid')
     def test_large_blob_32768_fragmentation_reboot(self):
         import cbor2
         content=cbor2.dumps([{'data':b'x'*32742}]);blob=content+hashlib.sha256(content).digest()[:16];self.assertEqual(len(blob),32768)
@@ -51,7 +51,7 @@ class S3KeyTests(unittest.TestCase):
         for i in range(5000):self.lib.host_set_counter(i*64);self.assertEqual(self.lib.storage_commit(),1)
         self.lib.host_reboot();self.assertTrue(self.lib.host_storage_ok());self.assertEqual(self.lib.credential_count(),300)
         for cid,rp in saved:t.decoded(v.assertion(cid,rp=rp)[0])
-        self.assertGreater(sum(self.lib.host_erase_count(i) for i in range(0x2a0000//4096,0x3b0000//4096)),272)
+        self.assertGreater(sum(self.lib.host_erase_count(i) for i in range(0x120000//4096,0x278000//4096)),344)
 
     def test_fido_reset_and_blob_writes_preserve_object_partition(self):
         import cbor2

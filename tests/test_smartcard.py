@@ -41,7 +41,7 @@ class SmartCardTests(unittest.TestCase):
         out=ctypes.create_string_buffer(8192);n=ctypes.c_uint();r=self.lib.object_get(key,out,8192,ctypes.byref(n));return r,out.raw[:n.value]
     def test_application_version_responses_match_release(self):
         version=bytes(map(int,re.search(r'^#define VERSION "([0-9.]+)"$',(ROOT/'source/release.h').read_text(),re.M)[1].split('.')))
-        self.select(PGP);self.assertEqual(self.request(0xf1),version);self.select(PIV);self.assertEqual(self.request(0xfd),version);self.assertEqual(dict(parse(self.select(OATH)))[0x79],version)
+        self.select(PGP);self.assertEqual(self.request(0xf1),version);self.select(PIV);self.assertEqual(self.request(0xfd),bytes([5,7,4]));self.assertEqual(dict(parse(self.select(OATH)))[0x79],version)
     def test_application_selection_and_authorization_do_not_cross(self):
         self.select(PGP);self.verify(0x83,b'12345678');self.select(PIV);self.request(0x47,0,0x9c,tlv(0xac,tlv(0x80,b'\x11')),expected=0x6982);self.select(PGP);self.request(0x47,0x80,0,b'\xb6\0',expected=0x6982)
     def test_openpgp_data_objects_and_algorithm_inventory(self):
@@ -110,15 +110,28 @@ class SmartCardTests(unittest.TestCase):
         programs=self.lib.model_card_program_bytes();erases=self.lib.model_card_erase_count()
         for expected in (755224,287082):
             answer=dict(parse(self.request(0xa2,0,1,tlv(0x71,b'hotp'))))[0x76];self.assertEqual(int.from_bytes(answer[1:],'big')%1000000,expected)
-        self.assertEqual(self.lib.model_card_program_bytes(),programs+576);programs+=576
+        self.assertEqual(self.lib.model_card_program_bytes(),programs+160);programs+=160
         for step in (1,1,2):self.request(0xa2,0,1,tlv(0x71,b'totp')+tlv(0x74,step.to_bytes(8,'big')))
         self.assertEqual(self.lib.model_card_program_bytes(),programs)
         for step in (1,2):self.request(0xa2,0,1,tlv(0x71,b'increasing')+tlv(0x74,step.to_bytes(8,'big')))
-        self.assertEqual(self.lib.model_card_program_bytes(),programs+576);self.assertEqual(self.lib.model_card_erase_count(),erases)
+        self.assertEqual(self.lib.model_card_program_bytes(),programs+160);self.assertEqual(self.lib.model_card_erase_count(),erases)
     def test_oath_password_mutual_auth_and_replay(self):
         self.select(OATH);key=b'password-key-1234';challenge=b'12345678';self.request(3,data=tlv(0x73,b'\x01'+key)+tlv(0x74,challenge)+tlv(0x75,hmac.digest(key,challenge,'sha1')));selected=dict(parse(self.select(OATH)));self.request(0xa1,expected=0x6982);data=tlv(0x75,hmac.digest(key,selected[0x74],'sha1'))+tlv(0x74,challenge);self.assertEqual(dict(parse(self.request(0xa3,data=data)))[0x75],hmac.digest(key,challenge,'sha1'));self.request(0xa1);self.request(0xa3,data=data,expected=0x6984)
     def test_oath_touch_list_rename_delete_and_calculate_all(self):
         self.select(OATH);self.request(1,data=tlv(0x71,b'old')+tlv(0x73,b'\x21\x06'+b'12345678901234567890')+b'\x78\x02');self.assertEqual(parse(self.request(0xa1)),[(0x72,b'\x21old')]);self.request(5,data=tlv(0x71,b'old')+tlv(0x71,b'new'));self.lib.model_card_presence(0);self.request(0xa2,0,1,tlv(0x71,b'new')+tlv(0x74,bytes(8)),expected=0x6985);self.assertEqual(parse(self.request(0xa4,0,1,tlv(0x74,bytes(8)))),[(0x71,b'new'),(0x7c,b'\x06')]);self.lib.model_card_presence(1);self.request(2,data=tlv(0x71,b'new'));self.assertEqual(self.request(0xa1),b'')
+    def test_oath_backup_requires_authorization_and_touch_and_preserves_counter(self):
+        self.select(OATH);name=b'counter';key=b'01234567890123456789';counter=2**40+9;record=bytes([len(name),len(key),0x12,8,2])+counter.to_bytes(8,'big')+bytes(8)+name+key
+        self.request(7,data=record);self.request(7,data=record,expected=0x6985);self.request(7,data=record[:-1],expected=0x6a80);self.request(6,data=b'\x02',expected=0x6a80)
+        self.lib.model_card_presence(0);self.assertEqual(self.request(6,data=b'\0',expected=0x6985),b'');self.assertEqual(self.request(6,data=b'\1'),b'');self.lib.model_card_presence(1)
+        self.assertEqual(parse(self.request(6,data=b'\0')),[(0x71,record)]);self.assertEqual(self.lib.model_card_presence_hold(),25);self.request(0xa2,0,1,tlv(0x71,name));updated=bytearray(record);updated[5:13]=(counter+1).to_bytes(8,'big');self.assertEqual(parse(self.request(6,data=b'\0')),[(0x71,bytes(updated))])
+        password_key=b'password-key-1234';challenge=b'12345678';self.request(3,data=tlv(0x73,b'\x01'+password_key)+tlv(0x74,challenge)+tlv(0x75,hmac.digest(password_key,challenge,'sha1')));selected=dict(parse(self.select(OATH)));self.request(6,data=b'\0',expected=0x6982);self.request(7,data=record,expected=0x6982)
+        self.request(0xa3,data=tlv(0x75,hmac.digest(password_key,selected[0x74],'sha1'))+tlv(0x74,challenge));self.assertEqual(parse(self.request(6,data=b'\0')),[(0x71,bytes(updated))])
+    def test_oath_backup_full_pages_with_maximum_record_lengths(self):
+        self.select(OATH);records=[]
+        for i in range(64):
+            name=f'{i:02d}'.encode()+b'a'*62;key=bytes([i])*128;record=bytes([64,128,0x23,8,3])+bytes(16)+name+key;self.request(7,data=record);records.append(record)
+        for page in range(2):self.assertEqual(parse(self.request(6,data=bytes([page]))),[(0x71,v) for v in records[page*32:(page+1)*32]])
+        self.lib.model_card_presence(0);self.assertEqual(self.request(6,data=b'\1',expected=0x6985),b'')
     def test_first_boot_encrypted_blank_flash_is_erased_before_publication(self):
         self.lib.model_card_encrypted_blank();self.assertEqual(self.lib.object_flash_write(0,bytes(16),16),0);self.assertEqual(self.lib.objects_init(),1);self.assertEqual(self.lib.object_put(0x03001000,b'first',5),1);self.lib.model_card_reboot();self.assertEqual(self.lib.objects_init(),1);self.assertEqual(self.object_read(0x03001000),(1,b'first'))
     def test_object_store_ciphertext_integrity_and_application_reset_isolation(self):

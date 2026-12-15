@@ -1,0 +1,3 @@
+packaging/rocks.halhadus.s3key.desktop usr/share/applications
+packaging/rocks.halhadus.s3key.svg usr/share/icons/hicolor/scalable/apps
+packaging/rocks.halhadus.s3key.json usr/lib/mozilla/native-messaging-hosts

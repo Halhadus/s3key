@@ -58,6 +58,7 @@ esp_err_t bootloader_common_read_otadata(const esp_partition_pos_t *ota_info, es
  * @return    Returns crc value.
  */
 uint32_t bootloader_common_ota_select_crc(const esp_ota_select_entry_t *s);
+bool s3_boot_slot_rejected(const esp_ota_select_entry_t records[2],unsigned slot);
 
 /**
  * @brief Verifies the validity of the OTA data select

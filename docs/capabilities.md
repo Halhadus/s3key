@@ -12,7 +12,7 @@ GetInfo reports the authenticator's implemented protocol capabilities.
 | HID | Channels, fragmentation, INIT resynchronization, PING, CBOR, MSG, CANCEL, KEEPALIVE and WINK | 64-byte reports |
 | CCID | FIDO/OpenPGP/PIV/OATH AIDs, short/extended APDUs, chaining, activation/status, abort and time extension | One slot, 8192-byte application data |
 | Credential algorithms | ES256, Ed25519 and ES384 | COSE -7, -8 and -35 |
-| Resident storage | Shared RP metadata and variable-length records | Up to 1024 slots; metadata-dependent capacity |
+| Resident storage | Shared RP metadata and variable-length records | 512 slots, including maximum-size imported records |
 | Nonresident handles | RP-bound authenticated native IDs | 64 bytes; no resident slot |
 | Imported IDs | Resident archive credentials | 1..1023 bytes |
 | RP/user data | RP ID, RP/user/display names and user handle | RP ID 253 bytes; other fields 64 bytes |

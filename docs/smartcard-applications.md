@@ -60,6 +60,8 @@ Private-use data objects have separate read/write conditions:
 
 ## PIV
 
+For host compatibility, S3Key advertises a YubiKey 5.7.4-compatible PIV profile via the CCID ATR and PIV GET VERSION response. Compatible with Yubico PIV Tool.
+
 AID `A000000308000010000100` provides PIN/PUK verification, management-key authentication, asymmetric key slots, certificate/data objects and GENERAL AUTHENTICATE.
 
 | Facility | Behavior |
@@ -103,6 +105,8 @@ AID `A0000005272101` supports HOTP and TOTP with HMAC-SHA-1/SHA-256/SHA-512 and 
 Adding a credential requests its Base32 secret interactively. HOTP accepts `--counter` for its initial counter. Password authentication uses the application ID as the PBKDF2 salt and mutual HMAC challenge-response. Passwords and OTP secrets are not command-line arguments.
 
 HOTP increments its persistent counter before returning a code. A lost response or power interruption can skip a value; an uncommitted value is not returned. Touch-required credentials are listed by CALCULATE ALL without generating a code. The only-increasing property rejects repeated or decreasing TOTP challenges.
+
+OATH backup uses two S3Key-specific APDUs: INS `06` reads a page (`00` or `01`, 32 slots each), after OATH authorization and a fresh physical touch for a nonempty page. The reply contains repeated `71` TLVs. INS `07` restores one record, rejecting existing names rather than overwriting. Each portable record is `name_len | key_len | type_algorithm | digits | properties | counter[8] | last[8] | name | key`, with byte lengths and big-endian counters. OATH secrets are exportable through these authorized commands; use a trusted local host. The client includes these records only in the encrypted `.s3vault` backup.
 
 OATH reset clears all OATH credentials and access-code state after a fresh five-second hold:
 

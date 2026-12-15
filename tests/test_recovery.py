@@ -53,7 +53,16 @@ class RecoveryTests(unittest.TestCase):
     def test_uart_commands_write_ciphertext_only_without_stub_or_header_patch(self):
         status,write=recovery.uart_commands('/sdk/esptool.py','/dev/ttyUSB0',Path('/workspace/cipher.xts.bin'));self.assertEqual(status[-1],'get_security_info');self.assertEqual(write[-2:],['0x0','/workspace/cipher.xts.bin'])
         for command in (status,write):self.assertIn('--no-stub',command);self.assertIn('no_reset',command);self.assertNotIn('--encrypt',command);self.assertNotIn('--erase-all',command)
-        for name in ('--flash_mode','--flash_freq','--flash_size'):self.assertEqual(write[write.index(name)+1],'keep')
+        for name in ('--flash_mode','--flash_freq'):self.assertEqual(write[write.index(name)+1],'keep')
+        self.assertEqual(write[write.index('--flash_size')+1],'4MB')
+    def test_initialization_sets_rom_flash_size_for_partitions_beyond_two_mib(self):
+        from layout import PARTITIONS,MACROS
+        images=[[(address,Path(name+'.xts.bin')) for name,kind,subtype,address,size,flags in PARTITIONS if flags]]
+        status,write=recovery.uart_commands('/sdk/esptool.py','/dev/ttyUSB0',images)
+        size=int(write[write.index('--flash_size')+1].removesuffix('MB'))*0x100000
+        self.assertEqual(size,MACROS['FLASH_BYTES']);self.assertEqual(status[-1],'get_security_info')
+        for name,kind,subtype,address,length,flags in PARTITIONS:
+            if flags:self.assertGreater(address+length,0x200000);self.assertLessEqual(address+length,size);self.assertIn(hex(address),write);self.assertIn(name+'.xts.bin',write)
     def fixture(self,directory):
         from cryptography.hazmat.primitives import serialization
         from cryptography.hazmat.primitives.asymmetric import rsa
@@ -91,10 +100,10 @@ class RecoveryTests(unittest.TestCase):
         for start in (48,80):
             bad=bytearray(good);bad[start:start+32]=b'X'*32
             with self.assertRaises(ValueError):recovery.validate_application(bad)
-        with self.assertRaises(ValueError):recovery.validate_application(good+bytes(0x140000))
+        with self.assertRaises(ValueError):recovery.validate_application(good+bytes(0x80000))
     def test_application_uart_writes_slots_before_resetting_ota_selection(self):
-        commands=recovery.uart_commands('/sdk/esptool.py','/dev/ttyACM0',[[(0x20000,Path('slot0.xts')),(0x160000,Path('slot1.xts'))],[(0x10000,Path('otadata.xts'))]])
-        self.assertEqual(len(commands),3);self.assertEqual(commands[1][-4:],['0x20000','slot0.xts','0x160000','slot1.xts']);self.assertEqual(commands[2][-2:],['0x10000','otadata.xts'])
+        commands=recovery.uart_commands('/sdk/esptool.py','/dev/ttyACM0',[[(0x20000,Path('slot0.xts')),(0xa0000,Path('slot1.xts'))],[(0x10000,Path('otadata.xts'))]])
+        self.assertEqual(len(commands),3);self.assertEqual(commands[1][-4:],['0x20000','slot0.xts','0xa0000','slot1.xts']);self.assertEqual(commands[2][-2:],['0x10000','otadata.xts'])
         for command in commands:self.assertIn('--no-stub',command);self.assertNotIn('--encrypt',command)
     def test_application_preparation_binds_each_ciphertext_to_its_address(self):
         from cryptography.hazmat.primitives import serialization
@@ -102,14 +111,14 @@ class RecoveryTests(unittest.TestCase):
             base,build,image,key=self.fixture(directory);signer=serialization.load_pem_private_key(key.read_bytes(),b'test-private-key-passphrase');image.write_bytes(self.signed(signer,self.application()));calls=[]
             def encrypt(data,xts,address,key=None):calls.append((data,address));return bytes([address//0x10000])*len(data)
             with patch.object(recovery,'WORKSPACE',base),patch.object(provision,'WORKSPACE',base),patch.object(recovery,'BUILD',build),patch.object(recovery,'workspace_init'),patch.object(recovery,'host_tool',return_value='/sdk/espsecure.py'),patch.object(recovery,'encrypt_copy',side_effect=encrypt):images=recovery.prepare_application('unit-01',image,key)
-            self.assertEqual([address for _,address in calls],[0x20000,0x160000,0x10000]);self.assertEqual(calls[-1][0],b'\xff'*8192)
+            self.assertEqual([address for _,address in calls],[0x20000,0xa0000,0x10000]);self.assertEqual(calls[-1][0],b'\xff'*8192)
             for group in images:
                 for address,path in group:self.assertEqual(path.read_bytes(),bytes([address//0x10000])*(8192 if address==0x10000 else len(image.read_bytes())));self.assertEqual(path.stat().st_mode&0o777,0o600)
     def security(self):return {'chip_id':9,'flags':0x6e5,'flash_crypt_cnt':7,'key_purposes':(8,7,2,3,9,10,12)}
     def test_write_validates_security_before_any_flash_command_and_stops_on_failure(self):
-        images=[[(0,Path('boot.xts'))],[(0x20000,Path('slot0.xts')),(0x160000,Path('slot1.xts'))],[(0x10000,Path('ota.xts'))]]
+        images=[[(0,Path('boot.xts'))],[(0x20000,Path('slot0.xts')),(0xa0000,Path('slot1.xts'))],[(0x10000,Path('ota.xts'))]]
         with patch.object(recovery,'uart_security',return_value=self.security()),patch.object(recovery.subprocess,'run') as run:
-            recovery.write_uart('/tools/esptool.py','/dev/ttyACM0',images);self.assertEqual(run.call_count,3);self.assertEqual([call.args[0][-2] for call in run.call_args_list],['0x0','0x160000','0x10000'])
+            recovery.write_uart('/tools/esptool.py','/dev/ttyACM0',images);self.assertEqual(run.call_count,3);self.assertEqual([call.args[0][-2] for call in run.call_args_list],['0x0','0xa0000','0x10000'])
         with patch.object(recovery,'uart_security',return_value=self.security()),patch.object(recovery.subprocess,'run',side_effect=subprocess.CalledProcessError(1,['write_flash'])) as run:
             with self.assertRaises(subprocess.CalledProcessError):recovery.write_uart('/tools/esptool.py','/dev/ttyACM0',images)
             self.assertEqual(run.call_count,1)
@@ -122,8 +131,8 @@ class RecoveryTests(unittest.TestCase):
     def test_cli_combines_bootloader_and_application_after_preparation(self):
         calls=[]
         def boot(*args,**kwargs):calls.append('boot');return Path('boot.xts'),'',''
-        def app(*args,**kwargs):calls.append('app');return [[(0x20000,Path('slot0.xts')),(0x160000,Path('slot1.xts'))],[(0x10000,Path('ota.xts'))]]
-        def write(tool,port,images):calls.append('write');self.assertEqual(port,'/dev/ttyACM0');self.assertEqual([address for group in images for address,_ in group],[0,0x20000,0x160000,0x10000])
+        def app(*args,**kwargs):calls.append('app');return [[(0x20000,Path('slot0.xts')),(0xa0000,Path('slot1.xts'))],[(0x10000,Path('ota.xts'))]]
+        def write(tool,port,images):calls.append('write');self.assertEqual(port,'/dev/ttyACM0');self.assertEqual([address for group in images for address,_ in group],[0,0x20000,0xa0000,0x10000])
         with patch('sys.argv',['recovery.py','--bootloader','--application','--write','--device-id','unit-01','--port','/dev/ttyACM0']),patch.object(recovery,'load_authority') as load,patch.object(recovery,'prepare',side_effect=boot),patch.object(recovery,'prepare_application',side_effect=app),patch.object(recovery,'host_tool',return_value='/tools/esptool.py'),patch.object(recovery,'write_uart',side_effect=write):
             recovery.main();self.assertEqual(calls,['boot','app','write']);load.assert_called_once()
     def test_cli_preparation_failure_never_connects_and_default_remains_offline(self):
@@ -132,3 +141,19 @@ class RecoveryTests(unittest.TestCase):
         with patch('sys.argv',args+['--write']),patch.object(recovery,'load_authority'),patch.object(recovery,'prepare_application',side_effect=ValueError('Invalid image')),patch.object(recovery,'write_uart') as write:
             with self.assertRaises(ValueError):recovery.main()
             write.assert_not_called()
+
+    def test_initialization_prepares_encrypted_data_and_table_at_fixed_addresses(self):
+        from partition import generate
+        from layout import MACROS
+        with tempfile.TemporaryDirectory(dir=WORKSPACE/'env/tmp') as name:
+            root=Path(name);image=root/'build/firmware/partition_table/partition-table.bin';image.parent.mkdir(parents=True);image.write_bytes(generate());device=root/'keys/devices/unit-01';device.mkdir(parents=True);(device/'flash-xts.bin').write_bytes(bytes(64));(device/'flash-xts.bin').chmod(0o600);seen=[]
+            def encrypt(data,key,address):seen.append((address,len(data),data));return data
+            with patch.object(recovery,'BUILD',root/'build'),patch.object(recovery,'WORKSPACE',root),patch.object(recovery,'device_folder',return_value=device),patch.object(recovery,'encrypt_copy',side_effect=encrypt):
+                groups=recovery.prepare_initialization('unit-01');again=recovery.prepare_initialization('unit-01')
+            self.assertEqual(groups,again);self.assertEqual([a for group in groups for a,_ in group],[MACROS['STORE_BASE'],MACROS['VAULT_BASE'],MACROS['OBJECT_BASE'],MACROS['PARTITION_TABLE_BASE']]);self.assertEqual([n for _,n,_ in seen[:4]],[MACROS['STORE_END']-MACROS['STORE_BASE'],MACROS['VAULT_SIZE'],MACROS['OBJECT_SIZE'],len(generate())]);self.assertTrue(all(p.stat().st_mode&0o777==0o600 for group in groups for _,p in group));self.assertTrue(all(value==255 for value in seen[0][2]))
+    def test_initialize_cli_requires_full_install_and_keeps_ota_selection_last(self):
+        args=['recovery.py','--device-id','unit-01','--port','/dev/ttyACM0','--initialize']
+        with patch('sys.argv',args),self.assertRaises(SystemExit):recovery.main()
+        apps=[[(0x20000,Path('a')),(0xa0000,Path('b'))],[(0x10000,Path('ota'))]];initial=[[(0x120000,Path('credentials')),(0x3c0000,Path('objects'))],[(0xf000,Path('table'))]]
+        with patch('sys.argv',args+['--bootloader','--application','--write']),patch.object(recovery,'load_authority'),patch.object(recovery,'prepare',return_value=(Path('boot'),0,0)),patch.object(recovery,'prepare_application',return_value=apps),patch.object(recovery,'prepare_initialization',return_value=initial),patch.object(recovery,'host_tool',return_value='esptool'),patch.object(recovery,'write_uart') as write:
+            recovery.main();self.assertEqual([address for group in write.call_args.args[2] for address,_ in group],[0,0x20000,0xa0000,0x120000,0x3c0000,0xf000,0x10000])

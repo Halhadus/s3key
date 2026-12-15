@@ -13,7 +13,9 @@ The firmware runs on CPU0 with a local startup, interrupt dispatcher, allocator 
 | `transport.c` | CTAPHID framing, channels, cancellation and shared request ownership |
 | `ccid.c`, `ccid_usb.c` | CCID frames, card/APDU state and USB class integration |
 | `smartcard.c`, `openpgp.c`, `piv.c`, `oath.c` | ISO APDU dispatch and application authorization |
-| `objects.c`, `card_keys.c`, `card_ds.c` | Authenticated object journal and application key operations |
+| `objects.c`, `vault_store.c`, `object_store.inc` | Independent authenticated card and vault journals |
+| `vault.c`, `vault.h` | Channel-bound Vault HID protocol, authentication and encrypted-record commands |
+| `card_keys.c`, `card_ds.c` | Application key operations |
 | `usb_app.c`, `led.c` | USB descriptors/OTG and GPIO/RMT status output |
 | `crypto_core.c`, `crypto_service.c`, `crypto_adapters.c` | Randomness, crypto APIs and hardware adapters |
 | `credential_signing.c`, `monocypher_sha512.c`, `arkg.c` | Ed25519, SHA-512 adapter and ARKG |
@@ -30,14 +32,15 @@ The firmware runs on CPU0 with a local startup, interrupt dispatcher, allocator 
 | Partition table | 0x00f000 | 4 KiB |
 | OTA selection data | 0x010000 | 8 KiB |
 | Alignment reserve | 0x012000 | 56 KiB |
-| OTA application 0 | 0x020000 | 1280 KiB |
-| OTA application 1 | 0x160000 | 1280 KiB |
-| Credential journal | 0x2a0000 | 1088 KiB |
-| Large Blob bank 0 | 0x3b0000 | 32 KiB |
-| Large Blob bank 1 | 0x3b8000 | 32 KiB |
+| OTA application 0 | 0x020000 | 512 KiB |
+| OTA application 1 | 0x0a0000 | 512 KiB |
+| Credential journal | 0x120000 | 1376 KiB |
+| Large Blob bank 0 | 0x278000 | 32 KiB |
+| Large Blob bank 1 | 0x280000 | 32 KiB |
+| Password vault | 0x288000 | 1248 KiB |
 | Application objects | 0x3c0000 | 256 KiB |
 
-The Flash layout is defined by `source/layout.h` and `partitions.csv`. Build verification checks source constants and the compiled table. The bootloader accepts this five-partition layout and selects between the two application slots. The encrypted `credentials` partition contains the journal and both Blob banks. The encrypted `objects` partition stores OpenPGP/PIV/OATH keys, certificates, PIN verifiers and counters; FIDO operations and reset cannot write it. Application OTA preserves both data partitions.
+The Flash layout is defined by `source/layout.h` and `partitions.csv`. Build verification checks source constants and the compiled table. The bootloader accepts the fixed partition layout and selects between the two application slots. The encrypted `credentials` partition contains the journal and both Blob banks. The encrypted `objects` partition stores OpenPGP/PIV/OATH keys, certificates, PIN verifiers and counters; FIDO operations and reset cannot write it. The encrypted `vault` partition holds password-manager records and authentication state. Application OTA preserves FIDO, vault and card storage.
 
 Protocol secrets, request buffers and Mbed TLS allocations use internal memory. The 32 KiB Large Blob staging buffer uses encrypted PSRAM and is cleared when the transfer ends or is aborted.
 
@@ -55,7 +58,7 @@ The event loop waits for USB events and pending deadlines. CPU frequency and the
 
 Native handles are 64-byte AES-256-CCM envelopes. Their authenticated header identifies credential policy/algorithm; the RP hash is authenticated data. The payload contains a 32-byte private value: a P-256 scalar, Ed25519 seed or ES384 derivation seed. ES384 expands its seed into a P-384 scalar as defined in [crypto](crypto.md). Forged flags or an unrelated RP fail handle authentication.
 
-Resident records retain RP/user metadata, blobs, extension secrets and policy. Imported resident credentials retain external IDs of up to 1023 bytes. RP metadata is shared, and 16-bit indices represent all 1024 credential/RP slots. Capacity depends on metadata and ID lengths.
+Resident records retain RP/user metadata, blobs, extension secrets and policy. Imported resident credentials retain external IDs of up to 1023 bytes. RP metadata is shared, and 16-bit indices represent all 512 credential/RP slots. The journal accommodates maximum-length imported IDs and metadata, including GC reserve.
 
 Device-bound credentials use persistent counter leases. Leases avoid a Flash commit for every signature; reboot may skip unused values. Backup-eligible credentials use zero counters and carry their backup flags. Archive eligibility is set at credential creation and does not retroactively export device-bound keys.
 

@@ -67,7 +67,7 @@ static unsigned client_pin(const uint8_t *p,unsigned n,uint8_t *out) {
     PinProtocol *t=&protocols[protocol-1];Writer w={out+1,out+MAX_MSG,0};if(sub==1) { cb_head(&w,5,2);cb_int(&w,3);cb_int(&w,state.fido_retries);cb_int(&w,4);cb_bool(&w,boot_attempts>=3);goto done; }
     if(sub==2) { if(!t->agreement) { if(!p256_generate(t->d,t->q)) return 0x7f;t->agreement=1; }cb_head(&w,5,1);cb_int(&w,1);cose(&w,t->q,-25);goto done; }
     if(sub!=3 && sub!=4 && sub!=5 && sub!=9) return 0x3e;if(sub==5 && (cbor_find(p,n,9,&c) || cbor_find(p,n,10,&c))) return 2;if(!state.fido_retries) return 0x32;if(boot_attempts>=3) return 0x34;
-    uint8_t shared[64],h[32],plain[64],hash[32],encrypted[112];Cbor pa,newpin,old;unsigned status=0,permissions=3;Cbor rp;int bound=0;uint8_t rp_hash[32];unsigned extra=protocol==2?16:0;
+    uint8_t shared[64],h[32],plain[64],hash[32],encrypted[112];Cbor pa,newpin,old;unsigned status=0,permissions=3,restore_retry=0;Cbor rp;int bound=0;uint8_t rp_hash[32];unsigned extra=protocol==2?16:0;
     if(!shared_from(p,n,3,protocol,shared)) { status=2;goto cleanup; }
     if(sub==3 && state.fido_pin_set) { status=0x30;goto cleanup; }if(sub!=3 && !state.fido_pin_set) { status=0x35;goto cleanup; }
     if(sub==9) { if(!cbor_find(p,n,9,&c)) { status=0x14;goto cleanup; }if(c.type!=0 && c.type!=8) { status=0x11;goto cleanup; }permissions=c.type==8?be32(c.data+4):c.size;if(c.type==0 && !permissions) { status=2;goto cleanup; }permissions&=0x7fu;if((permissions&8) || ((permissions&64) && permissions!=64)) { status=0x40;goto cleanup; }
@@ -79,9 +79,9 @@ static unsigned client_pin(const uint8_t *p,unsigned n,uint8_t *out) {
         hmac256(shared,32,encrypted,z,h);if(crypto_fault || !equal(h,pa.data,pa.size)) { status=0x33;goto cleanup; }
     }
     if(sub!=3) {
-        if(!val(p,n,6,2,16+extra,&old)) { status=0x14;goto cleanup; }state.fido_retries--;if(!storage_commit()) { status=0x7f;goto cleanup; }
+        if(!val(p,n,6,2,16+extra,&old)) { status=0x14;goto cleanup; }state.fido_retries--;if(!storage_hot_commit()) { status=0x7f;goto cleanup; }
         if(!crypt(protocol,0,shared,old.data,old.size,plain) || !equal(plain,state.fido_pin,16)) { boot_attempts++;t->agreement=0;wipe(t->d,32);status=!state.fido_retries?0x32:boot_attempts>=3?0x34:0x31;goto cleanup; }
-        state.fido_retries=8;boot_attempts=0;if(!storage_commit()) { status=0x7f;goto cleanup; }
+        state.fido_retries=8;boot_attempts=0;if(sub==4 || permissions==64) restore_retry=1;else if(!storage_hot_commit()) { status=0x7f;goto cleanup; }
     }
     if(sub==3 || sub==4) {
         if(!crypt(protocol,0,shared,newpin.data,newpin.size,plain)) { status=0x7f;goto cleanup; }unsigned len=0,points=0;while(len<64 && plain[len]) { if((plain[len]&0xc0)!=0x80) points++;len++; }
@@ -89,12 +89,12 @@ static unsigned client_pin(const uint8_t *p,unsigned n,uint8_t *out) {
         for(unsigned i=0;i<len;) { unsigned b=plain[i++],count=b<0x80?0:b>=0xc2 && b<=0xdf?1:b>=0xe0 && b<=0xef?2:b>=0xf0 && b<=0xf4?3:~0u;
             if(count>len-i) { status=0x37;goto cleanup; }if(count && ((b==0xe0 && plain[i]<0xa0)||(b==0xed && plain[i]>=0xa0)||(b==0xf0 && plain[i]<0x90)||(b==0xf4 && plain[i]>=0x90))) { status=0x37;goto cleanup; }while(count--) if((plain[i++]&0xc0)!=0x80) { status=0x37;goto cleanup; } }
         if(state.pin_complexity && !pin_complexity_ok(plain,len)) { status=0x37;goto cleanup; }
-        hash256(plain,len,hash);if(state.force_change && equal(hash,state.fido_pin,16)) { status=0x37;goto cleanup; }memcpy(state.fido_pin,hash,16);state.fido_pin_set=1;state.fido_retries=8;state.pin_len=points;state.force_change=0;if(!random_bytes(state.persistent_tokens,64)) { status=0x7f;goto cleanup; }protocols[0].valid=protocols[1].valid=0;wipe(protocols[0].token,32);wipe(protocols[1].token,32);if(!storage_commit()) status=0x7f;
+        hash256(plain,len,hash);if(crypto_fault) { status=0x7f;goto cleanup; }if(state.force_change && equal(hash,state.fido_pin,16)) { status=0x37;goto cleanup; }if(!random_bytes(encrypted,64)) { status=0x7f;goto cleanup; }memcpy(state.fido_pin,hash,16);state.fido_pin_set=1;state.fido_retries=8;state.pin_len=points;state.force_change=0;memcpy(state.persistent_tokens,encrypted,64);protocols[0].valid=protocols[1].valid=0;wipe(protocols[0].token,32);wipe(protocols[1].token,32);if(!storage_commit()) status=0x7f;restore_retry=0;
     }else {
-        if(state.force_change) { status=sub==5?0x31:0x37;goto cleanup; }if(permissions==64) { state.metadata_protocol=protocol;if(!storage_commit()) { status=0x7f;goto cleanup; }if(!crypt(protocol,1,shared,state.persistent_tokens[protocol-1],32,encrypted)) { status=0x7f;goto cleanup; }cb_head(&w,5,1);cb_int(&w,2);cb_bytes(&w,encrypted,32+extra);goto cleanup; }protocols[0].valid=protocols[1].valid=0;wipe(protocols[0].token,32);wipe(protocols[1].token,32);
+        if(state.force_change) { status=sub==5?0x31:0x37;goto cleanup; }if(permissions==64) { state.metadata_protocol=protocol;restore_retry=0;if(!storage_commit()) { status=0x7f;goto cleanup; }if(!crypt(protocol,1,shared,state.persistent_tokens[protocol-1],32,encrypted)) { status=0x7f;goto cleanup; }cb_head(&w,5,1);cb_int(&w,2);cb_bytes(&w,encrypted,32+extra);goto cleanup; }protocols[0].valid=protocols[1].valid=0;wipe(protocols[0].token,32);wipe(protocols[1].token,32);
         if(!random_bytes(t->token,32) || !crypt(protocol,1,shared,t->token,32,encrypted)) { status=0x7f;goto cleanup; }t->valid=1;t->used=0;t->at=ticks();t->permissions=permissions;t->bound=bound;if(bound) memcpy(t->rp,rp_hash,32);cb_head(&w,5,1);cb_int(&w,2);cb_bytes(&w,encrypted,32+extra);
     }
-cleanup: wipe(shared,64);wipe(h,32);wipe(plain,64);wipe(hash,32);wipe(encrypted,sizeof(encrypted));wipe(rp_hash,32);if(status) return status;
+cleanup: if(restore_retry && !storage_hot_commit()) status=0x7f;wipe(shared,64);wipe(h,32);wipe(plain,64);wipe(hash,32);wipe(encrypted,sizeof(encrypted));wipe(rp_hash,32);if(status) return status;
 done: if(w.bad) return 0x7f;out[0]=0;return (unsigned)(w.p-out)|0x10000u;
 }
 static int map_range(const Cbor *v,const uint8_t *end,const uint8_t **p,unsigned *n) { if(v->type!=5 || v->size>MAX_MSG/2) return 0;*p=v->data-(v->size<24?1:v->size<256?2:3);Cbor z={*p,end,0,0,0};if(!cbor_skip(&z,0)) return 0;*n=z.p-*p;return 1; }
@@ -187,8 +187,8 @@ unsigned ctap_request(const uint8_t *in,unsigned n,uint8_t *out) {
     if(command!=8 || z) match_next=match_count=0;if(command!=10) management_type=0;
     if((command==4 || command==8 || command==11) && z) { out[0]=2;return 1; }
     if(command==4) { unsigned r=get_info(out);if(r&0x10000) return r&65535;out[0]=r;return 1; }
-    if(command==7 && !crypto_fault && (!recovery_mode || boot_status==6)) { if(z || reset_window_closed) { out[0]=0x30;return 1; }if(!user_presence_hold(30000,5000)) { out[0]=operation_cancelled()?0x2d:0x2f;return 1; }ctap_reset_session();boot_attempts=0;int ok=storage_reset();if(ok && boot_status==6) { boot_status=0;recovery_mode=0; }out[0]=ok?0:0x7f;return 1; }
-    if(!storage_ok || crypto_fault || recovery_mode) { out[0]=0x7f;return 1; }
+    if(command==7 && application_ready && !crypto_fault && (!recovery_mode || boot_status==6)) { if(z || reset_window_closed) { out[0]=0x30;return 1; }if(!user_presence_hold(30000,5000)) { out[0]=operation_cancelled()?0x2d:0x2f;return 1; }ctap_reset_session();boot_attempts=0;int ok=storage_reset();if(ok && boot_status==6) { boot_status=0;recovery_mode=0; }out[0]=ok?0:0x7f;return 1; }
+    if(!application_ready || !storage_ok || crypto_fault || recovery_mode) { out[0]=0x7f;return 1; }
     if(command==11) { out[0]=z?2:user_presence(30000)?0:operation_cancelled()?0x2d:0x2f;return 1; }
     if(command==8) { unsigned r=assertion(out,0);if(crypto_fault) r=0x7f;if(r&0x10000) return r&65535;match_next=match_count=0;wipe(&assertion_credential,sizeof(assertion_credential));out[0]=r;return 1; }
 

@@ -5,15 +5,15 @@
 #include <string.h>
 #include "release.h"
 #include "layout.h"
-#define FIDO_SLOTS 1024u
+#define FIDO_SLOTS 512u
 #define CREDENTIAL_ID_SIZE 64
-#define MAX_MSG 2048
+#define MAX_MSG 4096
 typedef struct { uint8_t id[CREDENTIAL_ID_SIZE], rp[32], private_key[32], user[64], secret[64], rp_id[253], rp_name[64], user_name[64], display_name[64], blob[64], large_key[32]; uint8_t user_len, resident, used, has_hmac, protection, blob_len, rp_len, name_len, display_len, has_large, rp_name_len,algorithm,has_payment; uint32_t created;uint16_t id_len,source;uint8_t external,backed_up; } Credential;
 typedef struct { uint8_t serial[8], fido_pin[16], fido_pin_set, fido_retries, always_uv, min_pin, pin_len, force_change; uint8_t min_rps[8][32], min_rp_count; uint32_t sign_counter; uint8_t master_key[32],persistent_tokens[2][32],device_id[16],store_state[16]; uint8_t pin_complexity,metadata_protocol,exportable;  uint32_t large_len; } AuthenticatorState;
 extern AuthenticatorState state;
-extern uint8_t io[MAX_MSG+80];
 extern int storage_ok, crypto_fault, usb_configured, recovery_mode, application_ready;
 extern unsigned boot_status;
+static inline int application_starting(void) { return boot_status==1 && !application_ready && !recovery_mode; }
 void wipe(void *p, unsigned n);
 int equal(const void *a, const void *b, unsigned n);
 uint16_t be16(const uint8_t *p);
@@ -44,6 +44,8 @@ void stack_clear_unused(void);
 void stack_clear_range(void *base,uintptr_t stack_pointer);
 unsigned signature_der(const uint8_t raw[64], uint8_t out[72]);
 int storage_load(void);
+int storage_reload(void);
+int storage_hot_commit(void);
 int storage_probe(void);
 int storage_auth_key(uint8_t output[32]);
 int storage_commit(void);

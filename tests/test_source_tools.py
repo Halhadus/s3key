@@ -14,6 +14,14 @@ class SourceToolTests(unittest.TestCase):
             out=Path(folder)/'source.tar.gz';subprocess.run([sys.executable,str(ROOT/'tools/package.py'),'--output',str(out)],check=True)
             with tarfile.open(out) as archive:
                 names=archive.getnames();self.assertIn('s3key/s3key',names);self.assertTrue(archive.getmember('s3key/s3key').mode&0o111);self.assertTrue(all(not any(part=='workspace' or part=='__pycache__' or part.startswith('esp_idf_activate_') or part.startswith('tmp') and 'idf_' in part for part in Path(name).parts) for name in names))
+    def test_client_build_and_package_outputs_are_not_source_files(self):
+        import package as source_package
+        with self.temporary() as folder:
+            root=Path(folder);client=root/'client';tracked=('PKGBUILD','.gitignore','debian/control','debian/rules','pubspec.yaml','pubspec.lock','lib/main.dart');generated=('workspace/keys/private','build/app.apk','.dart_tool/package_config.json','.flutter-plugins-dependencies','pkg/s3key-client/usr/bin/runner','src/generated','debian/.debhelper/state','debian/s3key-client/usr/bin/runner','debian/files','debian/s3key-client.substvars','debian/s3key-client.debhelper.log','s3key-client.pkg.tar.zst')
+            for name in (*tracked,*generated):
+                path=client/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(name)
+            (client/'workspace/external').symlink_to('/not-a-source-directory',target_is_directory=True)
+            with patch.object(source_package,'ROOT',root):self.assertEqual({p.relative_to(client).as_posix() for p in source_package.client_files()},set(tracked))
     def fixture(self,folder):
         root=Path(folder)/'repo';package=Path(folder)/'package';(root/'source').mkdir(parents=True);(root/'tools').mkdir();(package/'files/tools').mkdir(parents=True);(root/'source/authenticator.h').write_bytes(b'old');(root/'partitions.csv').write_bytes(b'layout');(root/'tools/config.py').write_bytes(b'old');(package/'files/tools/config.py').write_bytes(b'new');(root/'obsolete.c').write_bytes(b'obsolete');manifest={'files':[{'path':'tools/config.py','before':hashlib.sha256(b'old').hexdigest(),'after':hashlib.sha256(b'new').hexdigest(),'mode':0o644}],'remove':[{'path':'obsolete.c','sha256':hashlib.sha256(b'obsolete').hexdigest()}]};(package/'manifest.json').write_text(json.dumps(manifest));return root,package
     def test_source_apply_accepts_already_removed_files_and_is_idempotent(self):

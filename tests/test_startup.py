@@ -16,7 +16,9 @@ class StartupTests(unittest.TestCase):
     def test_confirmation_failure_enters_recovery(self):
         self.assertEqual(self.lib.model_start(5,1),7);self.assertEqual(self.lib.startup_count(2),1)
     def test_existing_valid_image_is_not_reconfirmed(self):
-        self.assertEqual(self.lib.model_start(0,0),0);self.assertEqual(self.lib.startup_count(2),0)
+        self.assertEqual(self.lib.model_start(0,0),0);self.assertEqual(self.lib.startup_count(2),0);self.assertEqual(self.lib.startup_count(7),0);self.assertEqual(self.lib.startup_count(8),1)
+    def test_pending_image_reports_initializing_before_first_usb_dispatch(self):
+        self.assertEqual(self.lib.model_start(0,1),0);self.assertEqual(self.lib.startup_count(7),1);self.assertEqual(self.lib.startup_count(8),0)
     def test_writable_storage_is_loaded_only_after_confirmation(self):
         self.assertEqual(self.lib.model_start(0,1),0);self.assertEqual(self.lib.startup_count(4),1);self.assertEqual(self.lib.startup_count(5),1)
     def test_storage_failure_after_confirmation_enters_recovery(self):

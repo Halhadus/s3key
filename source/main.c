@@ -17,11 +17,10 @@ void app_main(void) {
     if(!crypto_init() || !selftest()) { recovery_mode=1;boot_status=3; }
     if(!recovery_mode && !(pending?storage_probe():storage_load())) { recovery_mode=1;boot_status=6; }
     if(!recovery_mode && !objects_probe()) { recovery_mode=1;boot_status=8; }
-    platform_crypto_cleanup();power_active(0);usb_app_init();application_ready=!pending;uint32_t started=ticks(),mounted_at=0;unsigned mounted_before=0;
+    platform_crypto_cleanup();power_active(0);usb_app_init();application_ready=!pending;if(!pending && !recovery_mode) boot_status=0;uint32_t started=ticks(),mounted_at=0;unsigned mounted_before=0;
     for(;;) { usb_app_poll();ctap_poll(ticks());update_tick();led_poll();int mounted=transport_mounted();if(mounted && !mounted_before) mounted_at=ticks();mounted_before=mounted;if(pending && recovery_mode) { if(image_rollback()!=0) pending=0; }
-        else if(pending && mounted && (uint32_t)(ticks()-mounted_at)>=2000) { if(image_confirm()!=0) { recovery_mode=1;boot_status=7; }else if(!storage_load()) { recovery_mode=1;boot_status=6; }else boot_status=0;platform_crypto_cleanup();pending=0;application_ready=1; }
         else if(pending && (uint32_t)(ticks()-started)>=30000) { if(image_rollback()!=0) { recovery_mode=1;boot_status=7;pending=0; } }
-        else if(!pending && !recovery_mode) boot_status=0;
+        else if(pending && mounted && (uint32_t)(ticks()-mounted_at)>=2000) { if(image_confirm()!=0) { recovery_mode=1;boot_status=7; }else { if(!storage_load()) { recovery_mode=1;boot_status=6; }else boot_status=0;application_ready=1; }platform_crypto_cleanup();pending=0; }
         unsigned wait=power_next_ms(),next=led_next_ms();if(next<wait) wait=next;next=transport_next_ms();if(next<wait) wait=next;next=ccid_next_ms();if(next<wait) wait=next;next=update_next_ms();if(next<wait) wait=next;
         if(pending) { next=deadline_ms(ticks(),started,30000);if(next<wait) wait=next;if(mounted) { next=deadline_ms(ticks(),mounted_at,2000);if(next<wait) wait=next; } }transport_wait(wait);
     }

@@ -3,7 +3,7 @@
 #include "flash_map.h"
 #include <string.h>
 static uint8_t table[ESP_PARTITION_TABLE_MAX_LEN];
-static int verify_error,entries=5,maps,unmaps;
+static int verify_error,entries,maps,unmaps;
 static bootloader_state_t state;
 const void *bootloader_mmap(uint32_t address,uint32_t size) { if(address!=0xf000 || size!=sizeof(table)) return 0;maps++;return table; }
 void bootloader_munmap(const void *address) { if(address==table) unmaps++; }

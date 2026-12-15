@@ -1,0 +1,14 @@
+Source: s3key-client
+Section: utils
+Priority: optional
+Maintainer: Halhadus <eneshakans45@proton.me>
+Build-Depends: debhelper-compat (= 13), clang, cmake, ninja-build, pkg-config, libgtk-3-dev, libx11-dev, libxi-dev, python3, patchelf
+Standards-Version: 4.7.2
+Homepage: https://github.com/Halhadus/s3key
+Rules-Requires-Root: no
+
+Package: s3key-client
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, libpcsclite1, pcscd, libccid, libssl3
+Description: S3Key device and password manager
+ Manage device credentials, card applications and encrypted logins.

@@ -23,11 +23,12 @@ def main(argv=None,ask=None,emit=print):
     try:
         if a.command=='health':
             data=vendor(device,b'\0')
-            if len(data)!=96 or struct.unpack_from('<I',data)[0]!=0x334b5953:raise ValueError('Invalid health response')
-            names=['magic','firmware','boot_status','crypto_fault','storage_ok','secure_boot','flash_encryption','usb_jtag_disabled','pad_jtag_disabled','psram_bytes','free_internal_bytes','resident_slots','resident_used','storage_free_bytes','usb_rom_download_disabled','temperature_c','peak_temperature_c','temperature_valid','thermal_throttled','cpu_min_mhz','cpu_max_mhz','usb_suspended','power_ok','cpu_current_mhz'];values=dict(zip(names,struct.unpack('<15I2i7I',data)))
+            if len(data)!=100 or struct.unpack_from('<I',data)[0]!=0x334b5953:raise ValueError('Invalid health response')
+            names=['magic','firmware','boot_status','crypto_fault','storage_ok','secure_boot','flash_encryption','usb_jtag_disabled','pad_jtag_disabled','psram_bytes','free_internal_bytes','resident_slots','resident_used','storage_free_bytes','usb_rom_download_disabled','temperature_c','peak_temperature_c','temperature_valid','thermal_throttled','cpu_min_mhz','cpu_max_mhz','usb_suspended','power_ok','cpu_current_mhz'];values=dict(zip(names,struct.unpack('<15I2i7I',data[:96])))
             for name in ('temperature_c','peak_temperature_c'):values[name]=None if values[name]==-2147483648 else values[name]/1000
             for name in ('cpu_min_mhz','cpu_max_mhz','cpu_current_mhz'):
                 if values[name]==0xffffffff:values[name]=None
+            states=struct.unpack_from('<I',data,96)[0];values['credential_exportable']=bool(states&0x10000);names=('openpgp_user_pin','openpgp_admin_pin','piv_pin','piv_puk','piv_management_key','oath_password','vault_password');values['application_security']={name:('unknown','factory_default' if i<5 else 'not_set','changed' if i<5 else 'set','unknown')[(states>>(2*i))&3] for i,name in enumerate(names)}
             emit(values)
         elif a.command=='update':
             data=a.bundle.read_bytes()

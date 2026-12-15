@@ -27,7 +27,6 @@ void mmu_hal_init(void)
 void mmu_hal_unmap_all(void)
 {
     mmu_ll_unmap_all(0);
-    mmu_ll_unmap_all(1);
 }
 
 uint32_t mmu_hal_pages_to_bytes(uint32_t mmu_id, uint32_t page_num)

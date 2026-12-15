@@ -16,7 +16,7 @@ unsigned u2f_request(const uint8_t *in,unsigned n,uint8_t *out) {
     else { lc=in[4];data=in+5;if(n!=5+lc && n!=6+lc) { sw=0x6700;goto done; } }
     if(state.always_uv && (in[1]==1 || in[1]==2)) { sw=0x6986;goto done; }
     if(in[1]==3) { if(lc || in[2]) sw=0x6700;else { memcpy(out,"U2F_V2",6);len=6; }goto done; }
-    if(!storage_ok || crypto_fault || recovery_mode) { sw=0x6581;goto done; }
+    if(!application_ready || !storage_ok || crypto_fault || recovery_mode) { sw=0x6581;goto done; }
     if(in[1]==1) {
         if(lc!=64 || in[2]) { sw=0x6700;goto done; }Credential value;Credential *c=&value;uint8_t q[96],attest_key[32],attest_q[64],h[32],raw[64],signed_data[194];wipe(c,sizeof(*c));memcpy(c->rp,data+32,32);c->protection=1;
         if(!credential_create(c,q) || !p256_generate(attest_key,attest_q)) { sw=0x6581;goto reg_cleanup; }

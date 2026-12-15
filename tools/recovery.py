@@ -28,7 +28,7 @@ def security_config(path):
 def uart_commands(tool,port,image):
     base=[tool,'--chip','esp32s3','--port',port,'--baud','115200','--before','no_reset','--after','no_reset','--no-stub']
     writes=image if isinstance(image,list) else [[(0,image)]]
-    return [base+['get_security_info']]+[base+['write_flash','--force','--no-compress','--flash_mode','keep','--flash_freq','keep','--flash_size','keep',*[arg for address,path in group for arg in (hex(address),str(path))]] for group in writes]
+    return [base+['get_security_info']]+[base+['write_flash','--force','--no-compress','--flash_mode','keep','--flash_freq','keep','--flash_size',f"{MACROS['FLASH_BYTES']//0x100000}MB",*[arg for address,path in group for arg in (hex(address),str(path))]] for group in writes]
 def encrypt_copy(data,xts,address,key=None):
     tool=host_tool('espsecure.py')
     with tempfile.TemporaryDirectory(prefix='recovery-',dir=WORKSPACE/'env/tmp') as temporary:
@@ -77,6 +77,19 @@ def prepare_application(device_id,image,key,*,authority=None):
         fd=os.open(output,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
         with os.fdopen(fd,'wb') as stream:stream.write(data)
     return [applications,[(MACROS['OTA_DATA_BASE'],output)]]
+def prepare_initialization(device_id):
+    from layout import verify_binary
+    table=(BUILD/'firmware/partition_table/partition-table.bin').read_bytes();verify_binary(table);folder=device_folder(device_id);xts=folder/'flash-xts.bin';secret(xts,64);writes=[]
+    for name,address,data in [('credentials',MACROS['STORE_BASE'],b'\xff'*(MACROS['STORE_END']-MACROS['STORE_BASE'])),('vault',MACROS['VAULT_BASE'],b'\xff'*MACROS['VAULT_SIZE']),('objects',MACROS['OBJECT_BASE'],b'\xff'*MACROS['OBJECT_SIZE']),('partition-table',MACROS['PARTITION_TABLE_BASE'],table)]:
+        encrypted=encrypt_copy(data,xts,address);output=WORKSPACE/'packages'/device_id/(name+'-'+hashlib.sha256(encrypted).hexdigest()[:12]+'.xts.bin');output.parent.mkdir(parents=True,exist_ok=True)
+        if output.exists():
+            if output.read_bytes()!=encrypted:raise ValueError('Existing initialization ciphertext differs: '+str(output))
+        else:
+            fd=os.open(output,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+            with os.fdopen(fd,'wb') as stream:stream.write(encrypted)
+        writes.append((address,output))
+    return [writes[:-1],writes[-1:]]
+
 def uart_security(port):
     from esptool.targets.esp32s3 import ESP32S3ROM
     from esptool.cmds import get_security_info
@@ -94,12 +107,14 @@ def write_uart(tool,port,images):
         print(shlex.join(command),flush=True);subprocess.run(command,check=True)
 
 def main():
-    p=argparse.ArgumentParser(description='Prepare or write signed, pre-encrypted UART recovery images.');p.add_argument('--application',action='store_true');p.add_argument('--bootloader',action='store_true');p.add_argument('--write',action='store_true');p.add_argument('--device-id',required=True);p.add_argument('--port',required=True);p.add_argument('--image',type=Path);p.add_argument('--key',type=Path,default=WORKSPACE/'keys/secure-boot.pem');p.add_argument('--output',type=Path);a=p.parse_args()
+    p=argparse.ArgumentParser(description='Prepare or write signed, pre-encrypted UART recovery images.');p.add_argument('--application',action='store_true');p.add_argument('--initialize',action='store_true',help='write the partition table and clear credential/application-object storage');p.add_argument('--bootloader',action='store_true');p.add_argument('--write',action='store_true');p.add_argument('--device-id',required=True);p.add_argument('--port',required=True);p.add_argument('--image',type=Path);p.add_argument('--key',type=Path,default=WORKSPACE/'keys/secure-boot.pem');p.add_argument('--output',type=Path);a=p.parse_args()
+    if a.initialize and (not a.application or not a.bootloader):p.error('--initialize requires --bootloader and --application')
     if a.application and a.output:p.error('--output is only available for bootloader recovery')
     if a.application and a.bootloader and a.image:p.error('--image requires selecting only one image type')
     boot=a.bootloader or not a.application;authority=load_authority(a.key);images=[]
     if boot:images.append([(0,prepare(a.device_id,a.image or BUILD/'firmware/bootloader/bootloader.bin',a.key,a.output,authority=authority)[0])])
-    if a.application:images+=prepare_application(a.device_id,a.image or BUILD/'firmware/s3key.bin',a.key,authority=authority)
+    if a.application:
+        app=prepare_application(a.device_id,a.image or BUILD/'firmware/s3key.bin',a.key,authority=authority);images+=app[:-1]+(prepare_initialization(a.device_id) if a.initialize else [])+app[-1:]
     print('Device:',a.device_id)
     for group in images:
         for address,image in group:print('Prepared:',hex(address),image)

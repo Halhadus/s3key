@@ -1,0 +1,1603 @@
+{
+  "Passkeys": [
+    {
+      "title": "List passkeys",
+      "method": "fido.list",
+      "fields": [
+        {
+          "key": "pin",
+          "label": "FIDO PIN",
+          "kind": "secret",
+          "initial": ""
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Set PIN",
+      "method": "fido.set_pin",
+      "fields": [
+        {
+          "key": "pin",
+          "label": "FIDO PIN",
+          "kind": "secret",
+          "initial": "",
+          "generate": "password"
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Change PIN",
+      "method": "fido.change_pin",
+      "fields": [
+        {
+          "key": "old",
+          "label": "Current PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "pin",
+          "label": "FIDO PIN",
+          "kind": "secret",
+          "initial": "",
+          "generate": "password"
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "PIN retries",
+      "method": "fido.retries",
+      "fields": [],
+      "destructive": false
+    },
+    {
+      "title": "Always require verification",
+      "method": "fido.always_uv",
+      "fields": [
+        {
+          "key": "pin",
+          "label": "FIDO PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "enabled",
+          "label": "Enabled",
+          "kind": "bool",
+          "initial": true
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Minimum PIN length",
+      "method": "fido.minimum_pin",
+      "fields": [
+        {
+          "key": "pin",
+          "label": "FIDO PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "length",
+          "label": "Length",
+          "kind": "int",
+          "initial": "4"
+        },
+        {
+          "key": "rp_ids",
+          "label": "RP IDs (comma separated)",
+          "kind": "list",
+          "initial": ""
+        },
+        {
+          "key": "force_change",
+          "label": "Force change",
+          "kind": "bool",
+          "initial": false
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "PIN complexity",
+      "method": "fido.pin_complexity",
+      "fields": [
+        {
+          "key": "pin",
+          "label": "FIDO PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "enabled",
+          "label": "Enabled",
+          "kind": "bool",
+          "initial": true
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Credential export policy",
+      "method": "fido.exportable",
+      "fields": [
+        {
+          "key": "pin",
+          "label": "FIDO PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "enabled",
+          "label": "Enabled",
+          "kind": "bool",
+          "initial": false
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Update passkey user",
+      "method": "fido.update_user",
+      "fields": [
+        {
+          "key": "pin",
+          "label": "FIDO PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "credential_id",
+          "label": "Credential ID (base64)",
+          "kind": "text",
+          "initial": ""
+        },
+        {
+          "key": "user_id",
+          "label": "User ID (base64)",
+          "kind": "text",
+          "initial": ""
+        },
+        {
+          "key": "name",
+          "label": "Username",
+          "kind": "text",
+          "initial": ""
+        },
+        {
+          "key": "display_name",
+          "label": "Display name",
+          "kind": "text",
+          "initial": ""
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Delete passkey",
+      "method": "fido.delete",
+      "fields": [
+        {
+          "key": "pin",
+          "label": "FIDO PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "credential_id",
+          "label": "Credential ID (base64)",
+          "kind": "text",
+          "initial": ""
+        }
+      ],
+      "destructive": true
+    },
+    {
+      "title": "Reset FIDO",
+      "method": "fido.reset",
+      "fields": [],
+      "destructive": true
+    }
+  ],
+  "One-time passwords": [
+    {
+      "title": "List accounts",
+      "method": "oath.list",
+      "fields": [
+        {
+          "key": "password",
+          "label": "OATH password",
+          "kind": "secret",
+          "initial": ""
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Add account",
+      "method": "oath.add",
+      "fields": [
+        {
+          "key": "password",
+          "label": "OATH password",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "name",
+          "label": "Account name",
+          "kind": "text",
+          "initial": ""
+        },
+        {
+          "key": "secret",
+          "label": "Secret (base32)",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "type",
+          "label": "Type",
+          "kind": "text",
+          "initial": "totp",
+          "choices": [
+            "totp",
+            "hotp"
+          ]
+        },
+        {
+          "key": "algorithm",
+          "label": "Algorithm",
+          "kind": "text",
+          "initial": "sha1",
+          "choices": [
+            "sha1",
+            "sha256",
+            "sha512"
+          ]
+        },
+        {
+          "key": "digits",
+          "label": "Digits",
+          "kind": "int",
+          "initial": "6"
+        },
+        {
+          "key": "counter",
+          "label": "Counter",
+          "kind": "int",
+          "initial": "0"
+        },
+        {
+          "key": "touch",
+          "label": "Touch",
+          "kind": "bool",
+          "initial": true
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Calculate code",
+      "method": "oath.calculate",
+      "fields": [
+        {
+          "key": "password",
+          "label": "OATH password",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "name",
+          "label": "Account name",
+          "kind": "text",
+          "initial": ""
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Rename account",
+      "method": "oath.rename",
+      "fields": [
+        {
+          "key": "password",
+          "label": "OATH password",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "name",
+          "label": "Name",
+          "kind": "text",
+          "initial": ""
+        },
+        {
+          "key": "new_name",
+          "label": "New name",
+          "kind": "text",
+          "initial": ""
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Delete account",
+      "method": "oath.delete",
+      "fields": [
+        {
+          "key": "password",
+          "label": "OATH password",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "name",
+          "label": "Name",
+          "kind": "text",
+          "initial": ""
+        }
+      ],
+      "destructive": true
+    },
+    {
+      "title": "Change password",
+      "method": "oath.password",
+      "fields": [
+        {
+          "key": "password",
+          "label": "OATH password",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "new_password",
+          "label": "New password (empty removes it)",
+          "kind": "secret",
+          "initial": "",
+          "generate": "password"
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Reset OATH",
+      "method": "oath.reset",
+      "fields": [],
+      "destructive": true
+    }
+  ],
+  "OpenPGP": [
+    {
+      "title": "Card and keys",
+      "method": "openpgp.info",
+      "fields": [],
+      "destructive": false
+    },
+    {
+      "title": "Change user PIN",
+      "method": "openpgp.change_pin",
+      "fields": [
+        {
+          "key": "old",
+          "label": "Current PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "pin",
+          "label": "New PIN",
+          "kind": "secret",
+          "initial": "",
+          "generate": "password"
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Change admin PIN",
+      "method": "openpgp.change_pin",
+      "fields": [
+        {
+          "key": "old",
+          "label": "Current admin PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "pin",
+          "label": "New admin PIN",
+          "kind": "secret",
+          "initial": "",
+          "generate": "password"
+        },
+        {
+          "key": "admin",
+          "label": "Admin",
+          "kind": "bool",
+          "initial": true
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Generate key",
+      "method": "openpgp.generate",
+      "fields": [
+        {
+          "key": "admin_pin",
+          "label": "OpenPGP admin PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "slot",
+          "label": "Slot",
+          "kind": "text",
+          "initial": "authenticate",
+          "choices": [
+            "authenticate",
+            "sign",
+            "decrypt",
+            "attest"
+          ]
+        },
+        {
+          "key": "algorithm",
+          "label": "Algorithm",
+          "kind": "text",
+          "initial": "ed25519",
+          "choices": [
+            "ed25519",
+            "p256",
+            "k256",
+            "p384",
+            "p521",
+            "brainpool256",
+            "brainpool384",
+            "brainpool512",
+            "rsa2048",
+            "rsa3072",
+            "rsa4096",
+            "x25519"
+          ]
+        }
+      ],
+      "destructive": true
+    },
+    {
+      "title": "Import key",
+      "method": "openpgp.import_key",
+      "fields": [
+        {
+          "key": "admin_pin",
+          "label": "OpenPGP admin PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "slot",
+          "label": "Slot",
+          "kind": "text",
+          "initial": "authenticate",
+          "choices": [
+            "authenticate",
+            "sign",
+            "decrypt",
+            "attest"
+          ]
+        },
+        {
+          "key": "data",
+          "label": "Private key (PEM)",
+          "kind": "file",
+          "initial": ""
+        },
+        {
+          "key": "passphrase",
+          "label": "Key-file passphrase",
+          "kind": "secret",
+          "initial": ""
+        }
+      ],
+      "destructive": true
+    },
+    {
+      "title": "Public key",
+      "method": "openpgp.public",
+      "fields": [
+        {
+          "key": "slot",
+          "label": "Slot",
+          "kind": "text",
+          "initial": "authenticate",
+          "choices": [
+            "authenticate",
+            "sign",
+            "decrypt",
+            "attest"
+          ]
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Touch policy",
+      "method": "openpgp.touch",
+      "fields": [
+        {
+          "key": "admin_pin",
+          "label": "OpenPGP admin PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "slot",
+          "label": "Slot",
+          "kind": "text",
+          "initial": "authenticate",
+          "choices": [
+            "authenticate",
+            "sign",
+            "decrypt",
+            "attest"
+          ]
+        },
+        {
+          "key": "policy",
+          "label": "Policy",
+          "kind": "int",
+          "initial": "1",
+          "choices": [
+            "0",
+            "1",
+            "2"
+          ],
+          "labels": {
+            "0": "Off",
+            "1": "On",
+            "2": "Fixed"
+          }
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Cardholder",
+      "method": "openpgp.holder",
+      "fields": [
+        {
+          "key": "admin_pin",
+          "label": "OpenPGP admin PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "name",
+          "label": "Name",
+          "kind": "text",
+          "initial": ""
+        },
+        {
+          "key": "login",
+          "label": "Login",
+          "kind": "text",
+          "initial": ""
+        },
+        {
+          "key": "url",
+          "label": "Url",
+          "kind": "text",
+          "initial": ""
+        },
+        {
+          "key": "language",
+          "label": "Language",
+          "kind": "text",
+          "initial": "en"
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Reset code",
+      "method": "openpgp.reset_code",
+      "fields": [
+        {
+          "key": "admin_pin",
+          "label": "OpenPGP admin PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "reset_code",
+          "label": "Reset code (empty removes it)",
+          "kind": "secret",
+          "initial": ""
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Unblock user PIN",
+      "method": "openpgp.unblock",
+      "fields": [
+        {
+          "key": "admin_pin",
+          "label": "OpenPGP admin PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "pin",
+          "label": "New user PIN",
+          "kind": "secret",
+          "initial": "",
+          "generate": "password"
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Import certificate",
+      "method": "openpgp.certificate",
+      "fields": [
+        {
+          "key": "admin_pin",
+          "label": "OpenPGP admin PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "slot",
+          "label": "Slot",
+          "kind": "text",
+          "initial": "sign",
+          "choices": [
+            "sign",
+            "decrypt",
+            "authenticate"
+          ]
+        },
+        {
+          "key": "data",
+          "label": "Certificate (DER)",
+          "kind": "file",
+          "initial": ""
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Read private object",
+      "method": "openpgp.read_private",
+      "fields": [
+        {
+          "key": "tag",
+          "label": "Tag",
+          "kind": "text",
+          "initial": "0103",
+          "choices": [
+            "0103",
+            "0104"
+          ]
+        },
+        {
+          "key": "pin",
+          "label": "User/admin PIN",
+          "kind": "secret",
+          "initial": ""
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Write private object",
+      "method": "openpgp.write_private",
+      "fields": [
+        {
+          "key": "admin_pin",
+          "label": "OpenPGP admin PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "pin",
+          "label": "User PIN (objects 0101/0103)",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "tag",
+          "label": "Tag",
+          "kind": "text",
+          "initial": "0101",
+          "choices": [
+            "0101",
+            "0102",
+            "0103",
+            "0104"
+          ]
+        },
+        {
+          "key": "value",
+          "label": "Value",
+          "kind": "secret",
+          "initial": ""
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Multiple signatures per PIN",
+      "method": "openpgp.multiple_signatures",
+      "fields": [
+        {
+          "key": "admin_pin",
+          "label": "OpenPGP admin PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "enabled",
+          "label": "Enabled",
+          "kind": "bool",
+          "initial": false
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Retry limits",
+      "method": "openpgp.retries",
+      "fields": [
+        {
+          "key": "admin_pin",
+          "label": "OpenPGP admin PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "user",
+          "label": "User",
+          "kind": "int",
+          "initial": "3"
+        },
+        {
+          "key": "reset",
+          "label": "Reset",
+          "kind": "int",
+          "initial": "3"
+        },
+        {
+          "key": "admin",
+          "label": "Admin",
+          "kind": "int",
+          "initial": "3"
+        }
+      ],
+      "destructive": true
+    },
+    {
+      "title": "KDF data object",
+      "method": "openpgp.kdf",
+      "fields": [
+        {
+          "key": "admin_pin",
+          "label": "OpenPGP admin PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "data",
+          "label": "OpenPGP KDF data object",
+          "kind": "file",
+          "initial": ""
+        }
+      ],
+      "destructive": true
+    },
+    {
+      "title": "AES decipher key",
+      "method": "openpgp.aes_key",
+      "fields": [
+        {
+          "key": "admin_pin",
+          "label": "OpenPGP admin PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "data",
+          "label": "AES key",
+          "kind": "file",
+          "initial": ""
+        }
+      ],
+      "destructive": true
+    },
+    {
+      "title": "Reset OpenPGP",
+      "method": "openpgp.reset",
+      "fields": [
+        {
+          "key": "admin_pin",
+          "label": "OpenPGP admin PIN",
+          "kind": "secret",
+          "initial": ""
+        }
+      ],
+      "destructive": true
+    },
+    {
+      "title": "Read certificate",
+      "method": "openpgp.certificate_read",
+      "fields": [
+        {
+          "key": "slot",
+          "label": "Slot",
+          "kind": "text",
+          "initial": "sign",
+          "choices": [
+            "sign",
+            "decrypt",
+            "authenticate"
+          ]
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Attest key",
+      "method": "openpgp.attest",
+      "fields": [
+        {
+          "key": "slot",
+          "label": "Slot",
+          "kind": "text",
+          "initial": "sign",
+          "choices": [
+            "sign",
+            "decrypt",
+            "authenticate"
+          ]
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Attestation root",
+      "method": "openpgp.attestation_root",
+      "fields": [],
+      "destructive": false
+    },
+    {
+      "title": "Import DS identity",
+      "method": "openpgp.import_ds",
+      "fields": [
+        {
+          "key": "admin_pin",
+          "label": "OpenPGP admin PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "slot",
+          "label": "Slot",
+          "kind": "text",
+          "initial": "sign",
+          "choices": [
+            "sign",
+            "decrypt",
+            "authenticate",
+            "attest"
+          ]
+        },
+        {
+          "key": "data",
+          "label": "DS identity",
+          "kind": "file",
+          "initial": ""
+        },
+        {
+          "key": "touch_policy",
+          "label": "Touch policy",
+          "kind": "int",
+          "initial": "1",
+          "choices": [
+            "0",
+            "1",
+            "2"
+          ],
+          "labels": {
+            "0": "Off",
+            "1": "On",
+            "2": "Fixed"
+          }
+        }
+      ],
+      "destructive": true
+    }
+  ],
+  "PIV": [
+    {
+      "title": "Card and slots",
+      "method": "piv.info",
+      "fields": [],
+      "destructive": false
+    },
+    {
+      "title": "Change PIN",
+      "method": "piv.change_pin",
+      "fields": [
+        {
+          "key": "old",
+          "label": "Current PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "pin",
+          "label": "New PIN",
+          "kind": "secret",
+          "initial": "",
+          "generate": "pin"
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Change PUK",
+      "method": "piv.change_puk",
+      "fields": [
+        {
+          "key": "old",
+          "label": "Current PUK",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "pin",
+          "label": "New PUK",
+          "kind": "secret",
+          "initial": "",
+          "generate": "pin"
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Unblock PIN",
+      "method": "piv.unblock",
+      "fields": [
+        {
+          "key": "old",
+          "label": "PUK",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "pin",
+          "label": "New PIN",
+          "kind": "secret",
+          "initial": "",
+          "generate": "pin"
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Generate key",
+      "method": "piv.generate",
+      "fields": [
+        {
+          "key": "management_key",
+          "label": "PIV management key (hex)",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "management_algorithm",
+          "label": "Current management algorithm",
+          "kind": "text",
+          "initial": "3",
+          "choices": [
+            "3",
+            "8",
+            "10",
+            "12"
+          ],
+          "labels": {
+            "3": "3DES",
+            "8": "AES-128",
+            "10": "AES-192",
+            "12": "AES-256"
+          }
+        },
+        {
+          "key": "slot",
+          "label": "Slot (hex)",
+          "kind": "text",
+          "initial": "9a"
+        },
+        {
+          "key": "algorithm",
+          "label": "Algorithm",
+          "kind": "text",
+          "initial": "p256",
+          "choices": [
+            "p256",
+            "p384",
+            "ed25519",
+            "x25519",
+            "rsa1024",
+            "rsa2048",
+            "rsa3072",
+            "rsa4096"
+          ]
+        },
+        {
+          "key": "pin_policy",
+          "label": "Pin policy",
+          "kind": "int",
+          "initial": "2",
+          "choices": [
+            "1",
+            "2",
+            "3"
+          ],
+          "labels": {
+            "1": "Never",
+            "2": "Once per card session",
+            "3": "Always"
+          }
+        },
+        {
+          "key": "touch_policy",
+          "label": "Touch policy",
+          "kind": "int",
+          "initial": "2",
+          "choices": [
+            "1",
+            "2",
+            "3"
+          ],
+          "labels": {
+            "1": "Never",
+            "2": "Always",
+            "3": "Cached"
+          }
+        }
+      ],
+      "destructive": true
+    },
+    {
+      "title": "Import key",
+      "method": "piv.import_key",
+      "fields": [
+        {
+          "key": "management_key",
+          "label": "PIV management key (hex)",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "management_algorithm",
+          "label": "Current management algorithm",
+          "kind": "text",
+          "initial": "3",
+          "choices": [
+            "3",
+            "8",
+            "10",
+            "12"
+          ],
+          "labels": {
+            "3": "3DES",
+            "8": "AES-128",
+            "10": "AES-192",
+            "12": "AES-256"
+          }
+        },
+        {
+          "key": "slot",
+          "label": "Slot (hex)",
+          "kind": "text",
+          "initial": "9a"
+        },
+        {
+          "key": "data",
+          "label": "Private key (PEM)",
+          "kind": "file",
+          "initial": ""
+        },
+        {
+          "key": "passphrase",
+          "label": "Key-file passphrase",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "pin_policy",
+          "label": "Pin policy",
+          "kind": "int",
+          "initial": "2",
+          "choices": [
+            "1",
+            "2",
+            "3"
+          ],
+          "labels": {
+            "1": "Never",
+            "2": "Once per card session",
+            "3": "Always"
+          }
+        },
+        {
+          "key": "touch_policy",
+          "label": "Touch policy",
+          "kind": "int",
+          "initial": "2",
+          "choices": [
+            "1",
+            "2",
+            "3"
+          ],
+          "labels": {
+            "1": "Never",
+            "2": "Always",
+            "3": "Cached"
+          }
+        }
+      ],
+      "destructive": true
+    },
+    {
+      "title": "Change management key",
+      "method": "piv.management_key",
+      "fields": [
+        {
+          "key": "management_key",
+          "label": "PIV management key (hex)",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "management_algorithm",
+          "label": "Current management algorithm",
+          "kind": "text",
+          "initial": "3",
+          "choices": [
+            "3",
+            "8",
+            "10",
+            "12"
+          ],
+          "labels": {
+            "3": "3DES",
+            "8": "AES-128",
+            "10": "AES-192",
+            "12": "AES-256"
+          }
+        },
+        {
+          "key": "new_key",
+          "label": "New management key (hex)",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "algorithm",
+          "label": "Algorithm",
+          "kind": "int",
+          "initial": "12",
+          "choices": [
+            "3",
+            "8",
+            "10",
+            "12"
+          ],
+          "labels": {
+            "3": "3DES",
+            "8": "AES-128",
+            "10": "AES-192",
+            "12": "AES-256"
+          }
+        },
+        {
+          "key": "touch",
+          "label": "Touch",
+          "kind": "bool",
+          "initial": false
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Move key",
+      "method": "piv.move",
+      "fields": [
+        {
+          "key": "management_key",
+          "label": "PIV management key (hex)",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "management_algorithm",
+          "label": "Current management algorithm",
+          "kind": "text",
+          "initial": "3",
+          "choices": [
+            "3",
+            "8",
+            "10",
+            "12"
+          ],
+          "labels": {
+            "3": "3DES",
+            "8": "AES-128",
+            "10": "AES-192",
+            "12": "AES-256"
+          }
+        },
+        {
+          "key": "slot",
+          "label": "Slot (hex)",
+          "kind": "text",
+          "initial": "9a"
+        },
+        {
+          "key": "destination",
+          "label": "Destination slot (hex)",
+          "kind": "text",
+          "initial": ""
+        }
+      ],
+      "destructive": true
+    },
+    {
+      "title": "Delete key",
+      "method": "piv.delete",
+      "fields": [
+        {
+          "key": "management_key",
+          "label": "PIV management key (hex)",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "management_algorithm",
+          "label": "Current management algorithm",
+          "kind": "text",
+          "initial": "3",
+          "choices": [
+            "3",
+            "8",
+            "10",
+            "12"
+          ],
+          "labels": {
+            "3": "3DES",
+            "8": "AES-128",
+            "10": "AES-192",
+            "12": "AES-256"
+          }
+        },
+        {
+          "key": "slot",
+          "label": "Slot (hex)",
+          "kind": "text",
+          "initial": "9a"
+        }
+      ],
+      "destructive": true
+    },
+    {
+      "title": "Read certificate",
+      "method": "piv.certificate_read",
+      "fields": [
+        {
+          "key": "object",
+          "label": "Certificate object ID (hex)",
+          "kind": "text",
+          "initial": "5fc105"
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Import certificate",
+      "method": "piv.certificate_write",
+      "fields": [
+        {
+          "key": "management_key",
+          "label": "PIV management key (hex)",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "management_algorithm",
+          "label": "Current management algorithm",
+          "kind": "text",
+          "initial": "3",
+          "choices": [
+            "3",
+            "8",
+            "10",
+            "12"
+          ],
+          "labels": {
+            "3": "3DES",
+            "8": "AES-128",
+            "10": "AES-192",
+            "12": "AES-256"
+          }
+        },
+        {
+          "key": "object",
+          "label": "Certificate object ID (hex)",
+          "kind": "text",
+          "initial": "5fc105"
+        },
+        {
+          "key": "data",
+          "label": "Certificate (DER)",
+          "kind": "file",
+          "initial": ""
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Attest key",
+      "method": "piv.attest",
+      "fields": [
+        {
+          "key": "slot",
+          "label": "Slot (hex)",
+          "kind": "text",
+          "initial": "9a"
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Retry limits",
+      "method": "piv.retries",
+      "fields": [
+        {
+          "key": "management_key",
+          "label": "PIV management key (hex)",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "management_algorithm",
+          "label": "Current management algorithm",
+          "kind": "text",
+          "initial": "3",
+          "choices": [
+            "3",
+            "8",
+            "10",
+            "12"
+          ],
+          "labels": {
+            "3": "3DES",
+            "8": "AES-128",
+            "10": "AES-192",
+            "12": "AES-256"
+          }
+        },
+        {
+          "key": "pin",
+          "label": "PIV PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "pin_retries",
+          "label": "Pin retries",
+          "kind": "int",
+          "initial": "3"
+        },
+        {
+          "key": "puk_retries",
+          "label": "Puk retries",
+          "kind": "int",
+          "initial": "3"
+        }
+      ],
+      "destructive": true
+    },
+    {
+      "title": "Reset PIV (PIN and PUK must be blocked)",
+      "method": "piv.reset",
+      "fields": [],
+      "destructive": true
+    },
+    {
+      "title": "Import DS identity",
+      "method": "piv.import_ds",
+      "fields": [
+        {
+          "key": "management_key",
+          "label": "PIV management key (hex)",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "management_algorithm",
+          "label": "Current management algorithm",
+          "kind": "text",
+          "initial": "3",
+          "choices": [
+            "3",
+            "8",
+            "10",
+            "12"
+          ],
+          "labels": {
+            "3": "3DES",
+            "8": "AES-128",
+            "10": "AES-192",
+            "12": "AES-256"
+          }
+        },
+        {
+          "key": "slot",
+          "label": "Slot (hex)",
+          "kind": "text",
+          "initial": "9a"
+        },
+        {
+          "key": "data",
+          "label": "DS identity",
+          "kind": "file",
+          "initial": ""
+        },
+        {
+          "key": "pin_policy",
+          "label": "PIN policy",
+          "kind": "int",
+          "initial": "2",
+          "choices": [
+            "1",
+            "2",
+            "3"
+          ],
+          "labels": {
+            "1": "Never",
+            "2": "Once per card session",
+            "3": "Always"
+          }
+        },
+        {
+          "key": "touch_policy",
+          "label": "Touch policy",
+          "kind": "int",
+          "initial": "2",
+          "choices": [
+            "1",
+            "2",
+            "3"
+          ],
+          "labels": {
+            "1": "Never",
+            "2": "Always",
+            "3": "Cached"
+          }
+        }
+      ],
+      "destructive": true
+    }
+  ],
+  "SSH": [
+    {
+      "title": "Create FIDO security key",
+      "method": "ssh.create_sk",
+      "fields": [
+        {
+          "key": "pin",
+          "label": "FIDO PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "algorithm",
+          "label": "Algorithm",
+          "kind": "text",
+          "initial": "es256",
+          "choices": [
+            "es256",
+            "ed25519"
+          ]
+        },
+        {
+          "key": "application",
+          "label": "Application",
+          "kind": "text",
+          "initial": "ssh:"
+        },
+        {
+          "key": "comment",
+          "label": "Comment",
+          "kind": "text",
+          "initial": "S3Key"
+        },
+        {
+          "key": "passphrase",
+          "label": "Key-file passphrase",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "resident",
+          "label": "Resident",
+          "kind": "bool",
+          "initial": false
+        },
+        {
+          "key": "verify",
+          "label": "Verify",
+          "kind": "bool",
+          "initial": true
+        }
+      ],
+      "destructive": false
+    },
+    {
+      "title": "Create OpenPGP authentication key",
+      "method": "ssh.openpgp_generate",
+      "fields": [
+        {
+          "key": "admin_pin",
+          "label": "OpenPGP admin PIN",
+          "kind": "secret",
+          "initial": ""
+        },
+        {
+          "key": "algorithm",
+          "label": "Algorithm",
+          "kind": "text",
+          "initial": "ed25519",
+          "choices": [
+            "ed25519",
+            "p256",
+            "p384",
+            "p521",
+            "rsa2048",
+            "rsa3072",
+            "rsa4096"
+          ]
+        }
+      ],
+      "destructive": true
+    },
+    {
+      "title": "OpenPGP SSH public key",
+      "method": "ssh.openpgp_public",
+      "fields": [],
+      "destructive": false
+    },
+    {
+      "title": "Inspect SSH public key",
+      "method": "ssh.inspect",
+      "fields": [
+        {
+          "key": "data",
+          "label": "SSH public key",
+          "kind": "file",
+          "initial": ""
+        }
+      ],
+      "destructive": false
+    }
+  ]
+}

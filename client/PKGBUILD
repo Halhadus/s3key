@@ -1,0 +1,29 @@
+# Maintainer: Halhadus <eneshakans45@proton.me>
+pkgname=s3key-client
+pkgver=2.1.0
+pkgrel=1
+pkgdesc='S3Key device and password manager'
+arch=('x86_64' 'aarch64')
+url='https://github.com/Halhadus/s3key'
+license=('GPL-3.0-or-later')
+depends=('gtk3' 'pcsclite' 'ccid' 'openssl' 'libx11' 'libxi')
+makedepends=('flutter-bin>=3.47.0' 'python' 'clang' 'cmake' 'ninja' 'pkgconf' 'patchelf')
+_projectdir="$startdir"
+build() { cd "$_projectdir"; make linux; }
+package() {
+    cd "$_projectdir"
+    local bundle="${S3KEY_WORKSPACE:-$PWD/workspace}/build/client/linux"
+    install -d "$pkgdir/usr/lib/$pkgname"
+    cp -a "$bundle/." "$pkgdir/usr/lib/$pkgname/"
+    for plugin in "$pkgdir/usr/lib/$pkgname"/lib/*_plugin.so; do
+        [[ -e "$plugin" ]] || continue
+        patchelf --set-rpath '$ORIGIN' "$plugin"
+    done
+    install -d "$pkgdir/usr/bin"
+    ln -s "/usr/lib/$pkgname/s3key-client" "$pkgdir/usr/bin/$pkgname"
+    install -Dm644 packaging/rocks.halhadus.s3key.desktop "$pkgdir/usr/share/applications/rocks.halhadus.s3key.desktop"
+    install -Dm644 packaging/rocks.halhadus.s3key.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/rocks.halhadus.s3key.svg"
+    install -Dm644 packaging/rocks.halhadus.s3key.json "$pkgdir/usr/lib/mozilla/native-messaging-hosts/rocks.halhadus.s3key.json"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -Dm644 NOTICE "$pkgdir/usr/share/licenses/$pkgname/NOTICE"
+}

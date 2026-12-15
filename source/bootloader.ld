@@ -68,6 +68,7 @@ SECTIONS
     *bootloader_random_esp32s3.c.obj(.literal.bootloader_random_disable .text.bootloader_random_disable)
 
     *bootloader_utility.c.obj(.literal .text .literal.* .text.*)
+    *selection.c.obj(.literal .text .literal.* .text.*)
     *bootloader_sha.c.obj(.literal .text .literal.* .text.*)
     *bootloader_panic.c.obj(.literal .text .literal.* .text.*)
     *bootloader_soc.c.obj(.literal .text .literal.* .text.*)

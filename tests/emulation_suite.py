@@ -111,7 +111,7 @@ def target_crypto(folder,rt,build,identity):
     for index in range(1,8):
         at=4096+(index-1)*512;curve_commands.extend([check('curve_key_'+str(index),f's3_ec_generate({index},$p+{at},$p+{at+66})'),check('curve_sign_'+str(index),f's3_ec_sign({index},$p+{at},$p+3000,32,$p+{at+198})'),check('curve_dh_'+str(index),f's3_ecdh({index},$p+{at},$p+{at+66},$p+{at+330})')])
     insertion=commands.index('dump binary memory output.bin $p $p+8192');commands[insertion:insertion]=curve_commands
-    with Machine(folder,rt) as vm:out=values(vm.debug(build/'s3key.elf',boot_commands(commands),timeout=600))
+    with Machine(folder,rt) as vm:out=values(vm.debug(build/'s3key.elf',boot_commands(commands),timeout=900))
     for name in ('init','extended','ed25519','hidden_keys','hmac','seal','random','import','ds','mpi'):ensure(out.get(name)==1)
     ensure(out.get('fault')==0 and out.get('release')==1 and out.get('psram',0)>=0x1ff000);result=(folder/'output.bin').read_bytes();ensure(result[128:160]==hmac.digest((identity/'storage-hmac.bin').read_bytes(),b'abc','sha256'));sealing=hmac.digest((identity/'storage-hmac.bin').read_bytes(),b'S3Key-storage-root-v1','sha256');ensure(result[160:208]==AESCCM(sealing).encrypt(bytes(range(12)),bytes(range(32)),b'S3Key-store-v2'))
     for offset in (3200,3456):key.public_key().verify(result[offset:offset+256],digest,padding.PSS(mgf=padding.MGF1(hashes.SHA256()),salt_length=32),utils.Prehashed(hashes.SHA256()))
@@ -123,20 +123,20 @@ def target_crypto(folder,rt,build,identity):
 def target_store(folder,rt,build):
     outputs=[];objects_before=(folder/'flash.bin').read_bytes()[0x3c0000:]
     for turn in range(2):
-        commands=[check('init','crypto_init()'),"set variable 'platform.c'::store_ready=1",check('load','storage_load()'),check('healthy','storage_ok'), 'set $p=(unsigned char*)s3_alloc(4096)',check('objects_read','flash_read_safe(0x3c0000,$p,16)'),check('objects_write','flash_write_safe(0x3c0000,$p,16)'),check('objects_erase','flash_erase_safe(0x3c0000)'),'set *$p=4',check('info_size','ctap_request($p,1,$p+1024)'), 'call hash256(state.master_key,32,$p+3072)','dump binary memory master'+str(turn)+'.sha256 $p+3072 $p+3104','dump binary memory '+('output'+str(turn)+'.bin')+' $p+1024 $p+3072','call s3_free($p)']
-        with Machine(folder,rt) as vm:out=values(vm.debug(build/'s3key.elf',boot_commands(commands)))
-        ensure(out.get('init')==1 and out.get('load')==1 and out.get('healthy')==1 and out.get('info_size',0)>1);ensure(all(out.get('objects_'+op)==0 for op in ('read','write','erase')));outputs.append((folder/('output'+str(turn)+'.bin')).read_bytes()[:out['info_size']])
+        commands=[check('init','crypto_init()'),"set variable 'platform.c'::psram_bytes=s3_psram_init()",check('psram',"'platform.c'::psram_bytes"),"set variable 'platform.c'::store_ready=('platform.c'::psram_bytes==2097152)",check('load','storage_load()'),check('healthy','storage_ok'), 'set $p=(unsigned char*)s3_alloc(8192)',check('objects_read','flash_read_safe(0x3c0000,$p,16)'),check('objects_write','flash_write_safe(0x3c0000,$p,16)'),check('objects_erase','flash_erase_safe(0x3c0000)'),'set *$p=4',check('info_size','ctap_request($p,1,$p+1024)'), 'call hash256(state.master_key,32,$p+5120)','dump binary memory master'+str(turn)+'.sha256 $p+5120 $p+5152','dump binary memory '+('output'+str(turn)+'.bin')+' $p+1024 $p+5120','call s3_free($p)']
+        with Machine(folder,rt) as vm:out=values(vm.debug(build/'s3key.elf',boot_commands(commands),timeout=90))
+        ensure(out.get('init')==1 and out.get('psram')==2097152 and out.get('load')==1 and out.get('healthy')==1 and 1<out.get('info_size',0)<=4096);ensure(all(out.get('objects_'+op)==0 for op in ('read','write','erase')));outputs.append((folder/('output'+str(turn)+'.bin')).read_bytes()[:out['info_size']])
     ensure((folder/'flash.bin').read_bytes()[0x3c0000:]==objects_before)
     import cbor2
     for output in outputs:ensure(output[0]==0 and 'FIDO_2_3' in cbor2.loads(output[1:])[1])
     ensure((folder/'master0.sha256').read_bytes()==(folder/'master1.sha256').read_bytes());decoded=[cbor2.loads(output[1:]) for output in outputs];ensure({k:v for k,v in decoded[0].items() if k not in (25,30)}=={k:v for k,v in decoded[1].items() if k not in (25,30)})
 
 def target_ota(folder,rt,build,identity):
-    key=folder/'key.bin';private_write(key,(identity/'xts-1.bin').read_bytes()+(identity/'xts-2.bin').read_bytes());image=encrypted_part((build/'s3key.bin').read_bytes(),key,0x160000,folder);key.unlink();flash=bytearray((folder/'flash.bin').read_bytes());flash[0x160000:0x160000+len(image)]=image;private_write(folder/'flash.bin',flash)
+    key=folder/'key.bin';private_write(key,(identity/'xts-1.bin').read_bytes()+(identity/'xts-2.bin').read_bytes());image=encrypted_part((build/'s3key.bin').read_bytes(),key,0xa0000,folder);key.unlink();flash=bytearray((folder/'flash.bin').read_bytes());flash[0xa0000:0xa0000+len(image)]=image;private_write(folder/'flash.bin',flash)
     def boot(extra=()):
         with Machine(folder,rt) as vm:return values(vm.debug(build/'s3key.elf',boot_commands(extra)))
-    selected=boot([check('select','image_select(image_next())')]);ensure(selected.get('select')==0);before=(folder/'efuse.bin').read_bytes();candidate_flash=(folder/'flash.bin').read_bytes();candidate=boot([check('running','image_running()->address')]);ensure(candidate.get('running')==0x160000);rolled_back=boot([check('running','image_running()->address')]);ensure(rolled_back.get('running')==0x20000)
-    private_write(folder/'flash.bin',candidate_flash);confirmed=boot([check('running','image_running()->address'),check('confirm','image_confirm()')]);ensure(confirmed.get('running')==0x160000 and confirmed.get('confirm')==0);ensure(boot([check('running','image_running()->address')]).get('running')==0x160000);ensure((folder/'efuse.bin').read_bytes()==before)
+    selected=boot([check('select','image_select(image_next())')]);ensure(selected.get('select')==0);before=(folder/'efuse.bin').read_bytes();candidate_flash=(folder/'flash.bin').read_bytes();candidate=boot([check('running','image_running()->address')]);ensure(candidate.get('running')==0xa0000);rolled_back=boot([check('running','image_running()->address')]);ensure(rolled_back.get('running')==0x20000)
+    private_write(folder/'flash.bin',candidate_flash);confirmed=boot([check('running','image_running()->address'),check('confirm','image_confirm()')]);ensure(confirmed.get('running')==0xa0000 and confirmed.get('confirm')==0);ensure(boot([check('running','image_running()->address')]).get('running')==0xa0000);ensure((folder/'efuse.bin').read_bytes()==before)
 
 def target_uart(folder,rt,build,identity,application):
     workspace=folder/'workspace';config=workspace/'build/firmware/sdkconfig';config.parent.mkdir(parents=True);shutil.copy2(build/'sdkconfig',config);key=workspace/'keys/devices/virtual/flash-xts.bin';private_write(key,(identity/'xts-1.bin').read_bytes()+(identity/'xts-2.bin').read_bytes());before=(folder/'flash.bin').read_bytes();efuses=(folder/'efuse.bin').read_bytes()
@@ -152,7 +152,7 @@ def target_uart(folder,rt,build,identity,application):
             if line.startswith(prefix):commands.append(shlex.split(line))
         ensure(len(commands)==(3 if application else 2));vm.resume()
         for command in commands:subprocess.run(command,env=rt['env'],check=True,timeout=180)
-    after=(folder/'flash.bin').read_bytes();ensure(after[0xf000:0x10000]==before[0xf000:0x10000] and after[0x2a0000:]==before[0x2a0000:] and (folder/'efuse.bin').read_bytes()==efuses)
+    after=(folder/'flash.bin').read_bytes();ensure(after[0xf000:0x10000]==before[0xf000:0x10000] and after[0x120000:]==before[0x120000:] and (folder/'efuse.bin').read_bytes()==efuses)
     if application:ensure(after[:0xf000]==before[:0xf000])
     else:ensure(after[0x10000:]==before[0x10000:])
     with Machine(folder,rt) as vm:out=values(vm.debug(build/'s3key.elf',boot_commands([check('running','image_running()->address')])))
@@ -171,12 +171,12 @@ def target_cards(folder,rt,build):
         memory=bytearray(8192);offsets=[]
         for data in active:offsets.append(len(offsets)*256);memory[offsets[-1]:offsets[-1]+len(data)]=data
         private_write(folder/'cards-input.bin',memory)
-        commands=[check('crypto','crypto_init()'),"set variable 'platform.c'::store_ready=1","set variable 'platform.c'::object_region_ready=1",check('fido','storage_load()'),'call s3_window_spill()',check('objects','objects_init()'),'call s3_window_spill()','set variable application_ready=1','set variable recovery_mode=0',"set $p=(unsigned char*)&'ccid.c'::receive","set $q=(unsigned char*)&'ccid.c'::reply",check('scratch','(unsigned)$p>=0x3fc80000 && (unsigned)$q>=0x3fc80000 && (unsigned)$p+8192<0x3fd00000 && (unsigned)$q+8192<0x3fd00000'),'restore cards-input.bin binary $p']
+        commands=[check('crypto','crypto_init()'),"set variable 'platform.c'::psram_bytes=s3_psram_init()",check('psram',"'platform.c'::psram_bytes"),"set variable 'platform.c'::store_ready=('platform.c'::psram_bytes==2097152)","set variable 'platform.c'::object_region_ready=('platform.c'::psram_bytes==2097152)",check('fido','storage_load()'),'call s3_window_spill()',check('objects','objects_init()'),'call s3_window_spill()','set variable application_ready=1','set variable recovery_mode=0',"set $p=(unsigned char*)&'ccid.c'::receive","set $q=(unsigned char*)&'ccid.c'::reply",check('scratch','(unsigned)$p>=0x3fc80000 && (unsigned)$q>=0x3fc80000 && (unsigned)$p+8192<0x3fd00000 && (unsigned)$q+8192<0x3fd00000'),'restore cards-input.bin binary $p']
         for i,(data,offset) in enumerate(zip(active,offsets)):
             commands.extend(['call s3_window_spill()',check('size_'+str(i),f'smartcard_request($p+{offset},{len(data)},$q)'),f'dump binary memory response-{turn}-{i}.bin $q $q+4096'])
         commands.append(check('fault','crypto_fault'))
         with Machine(folder,rt) as vm:observed=values(vm.debug(build/'s3key.elf',boot_commands(commands),timeout=900))
-        ensure(observed.get('crypto')==1 and observed.get('fido')==1 and observed.get('objects')==1 and observed.get('scratch')==1 and observed.get('fault')==0);responses=[]
+        ensure(observed.get('crypto')==1 and observed.get('psram')==2097152 and observed.get('fido')==1 and observed.get('objects')==1 and observed.get('scratch')==1 and observed.get('fault')==0);responses=[]
         for i in range(len(active)):
             n=observed['size_'+str(i)];answer=(folder/f'response-{turn}-{i}.bin').read_bytes()[:n];ensure(answer[-2:]==b'\x90\0');responses.append(answer[:-2])
         if not turn:
